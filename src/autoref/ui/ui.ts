@@ -119,9 +119,14 @@ export class RefUI {
     );
   }
 
+  private splash: HTMLElement | null = null;
   loading(f: number, text: string): void {
-    // index.html already holds this screen, so the logo shows before any script has loaded.
-    this.screen ??= this.root.querySelector<HTMLElement>('.loading');
+    // index.html already holds this screen, so the logo shows before any script has loaded. Later loads reuse it.
+    this.splash ??= this.root.querySelector<HTMLElement>('.loading');
+    if (this.screen !== this.splash) {
+      if (this.splash!.isConnected) this.screen = this.splash;
+      else this.open(this.splash, null, false);
+    }
     this.screen!.querySelector<HTMLElement>('.bar b')!.style.width = `${Math.round(f * 100)}%`;
     this.screen!.querySelector('.bar + p')!.textContent = text;
   }
@@ -376,7 +381,16 @@ export class RefUI {
             row(t('how.pause'), 'pause', ''),
           ),
           h('h3', null, t('how.scoring')),
-          h('ul.bul', null, h('li', null, t('how.scoring1')), h('li', null, t('how.scoring2')), h('li', null, t('how.scoring3'))),
+          h(
+            'ul.bul',
+            null,
+            h('li', null, t('how.scoring1')),
+            h('li', null, t('how.scoring2')),
+            h('li', null, t('how.scoring3')),
+            h('li', null, t('how.scoring4')),
+            h('li', null, t('how.scoring5')),
+            h('li', null, t('how.scoring6')),
+          ),
           h('div.row', null, this.btn('btn', t('menu.back'), back, true)),
         ),
       ),
@@ -833,6 +847,10 @@ export class RefUI {
     n.textContent = text;
     n.className = 'news show';
     this.newsTimer = seconds;
+  }
+  clearNews(): void {
+    this.newsTimer = 0;
+    if (this.el.news) this.el.news.className = 'news';
   }
   blink(f: number): void {
     if (this.el.blink) this.el.blink.style.opacity = f.toFixed(2);

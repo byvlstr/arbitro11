@@ -29,7 +29,7 @@ import { Action, Input } from './input';
 import { RefCamera, VAR_ANGLES, VarAngle, VarCameras } from './render/refCamera';
 import { Recorder, RefFrame } from './render/refFrame';
 import { RefScene } from './render/scene';
-import { Report, Session, SessionHost } from './session';
+import { callKey, Report, Session, SessionHost } from './session';
 import type { Case, LineCall } from './sim/refMatch';
 import { RefMatch } from './sim/refMatch';
 import { CAREER, LEVELS, MatchLevel, Stage } from './sim/stages';
@@ -39,7 +39,12 @@ import { Career, loadCareer, loadPrefs, Prefs, recordStage, savePrefs } from './
 import { CardSpec, FriendlyChoice, RefUI, UIHost } from './ui/ui';
 
 const RECORD_RATE = 120; // every simulation step, so a replay can stop exactly on the contact
-const breathe = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+/** Let the browser draw. In a hidden tab there are no frames, so a timer keeps loading going. */
+const breathe = (): Promise<void> =>
+  new Promise((r) => {
+    requestAnimationFrame(() => r());
+    setTimeout(r, 120);
+  });
 
 /** A review in progress: the recorded clip and where the player is in it. */
 interface Review {
@@ -95,9 +100,17 @@ export class AutoRef implements SessionHost, UIHost {
   private ducked = false;
   private review: Review | null = null;
   private cardUp = 0;
+  /** Seconds until a second yellow turns into the red card. */
+  private redIn = 0;
   private blink = 0;
   private words: [string, string] = ['red', 'blue'];
   private quality: Quality = 'medium';
+  /** Quality the laptop turned out to manage. Changing it rebuilds the stadium, so it waits for the next match. */
+  private nextQuality: Quality | null = null;
+  /** The last match's graphics, kept until the new ones are ready so they can share compiled shaders. */
+  private retired: RefScene | null = null;
+  /** Loading: nothing is drawn or simulated. */
+  private warming = false;
   private adaptive: AdaptiveController | null = null;
   private fps = 60;
   /** Main-thread milliseconds of the last frame, for the adaptive controller. */
@@ -134,13 +147,13 @@ export class AutoRef implements SessionHost, UIHost {
       this.cam.reduceMotion = this.prefs.reduceMotion;
       this.pickQuality();
       this.renderer.applyQuality(this.quality, this.cam.camera);
-      this.characters = await loadCharacterAssets((f) => this.ui.loading(0.1 + f * 0.55, t('loading.players')));
-      this.surface = await loadSurfaceTextures().catch(() => null);
-      this.ui.loading(0.75, t('loading.stadium'));
+      const surface = loadSurfaceTextures().catch(() => null);
+      this.characters = await loadCharacterAssets((f) => this.ui.loading(0.1 + f * 0.45, t('loading.players')));
+      this.surface = await surface;
+      this.ui.loading(0.6, t('loading.stadium'));
       await breathe();
       this.backdrop();
-      this.ui.loading(1, t('loading.stadium'));
-      await breathe();
+      await this.warm(0.7, t('loading.warm'));
     } catch (err) {
       console.error(err);
       this.ui.failed(err instanceof Error ? err.message : String(err));
@@ -201,8 +214,37 @@ export class AutoRef implements SessionHost, UIHost {
 
   // ------------------------------------------------------------------ matches
 
+  /** Finish loading a freshly built match behind the loading screen. */
+  private async warm(from: number, text: string): Promise<void> {
+    this.warming = true;
+    const show = (f: number): void => this.ui.loading(from + (1 - from) * f, text);
+    show(0);
+    await breathe();
+    this.drawLive(0);
+    await this.scene!.warm(this.cam.camera, show, breathe);
+    this.retired?.dispose();
+    this.retired = null;
+    this.cam.cut();
+    this.clock.reset();
+    this.last = 0;
+    this.adaptive?.interrupt(); // loading says nothing about how fast the game runs
+    this.warming = false;
+  }
+
   private build(s: Setup, seed: number): void {
-    this.scene?.dispose();
+    if (this.scene) {
+      this.renderer.scene.remove(this.scene.view.root);
+      this.retired?.dispose();
+      this.retired = this.scene;
+    }
+    if (this.nextQuality) {
+      this.quality = this.nextQuality;
+      this.nextQuality = null;
+      const lean = this.adaptive ? LADDER[this.adaptive.state.level].overrides : {};
+      this.renderer.overrides.bloom = lean.bloom;
+      this.renderer.overrides.msaa = lean.msaa;
+      this.renderer.applyQuality(this.quality, this.cam.camera);
+    }
     this.match?.events.clear();
     this.setup = s;
     this.match = new RefMatch({ seed, teamNames: [s.home.name, s.away.name] }, s.level, [power(s.home.short), power(s.away.short)]);
@@ -216,7 +258,7 @@ export class AutoRef implements SessionHost, UIHost {
     this.clock.reset();
     this.review = null;
     this.report = null;
-    this.finishTimer = this.cardUp = 0;
+    this.finishTimer = this.cardUp = this.redIn = 0;
     this.slow = 1;
     this.crowd = 0.35;
     this.cam.cut();
@@ -228,6 +270,11 @@ export class AutoRef implements SessionHost, UIHost {
       this.ui.news(t('news.finale'), 3.2);
       this.crowd = 1;
       this.audio.roar(0.7);
+    };
+    this.match.counter.onStart = () => {
+      if (this.state !== 'playing') return;
+      this.crowd = 1;
+      this.audio.roar(0.4);
     };
     this.sounds();
   }
@@ -255,7 +302,7 @@ export class AutoRef implements SessionHost, UIHost {
   }
 
   playStage(s: Stage): void {
-    this.start({
+    void this.start({
       stage: s,
       home: nationByCode(s.home)!,
       away: nationByCode(s.away)!,
@@ -267,20 +314,31 @@ export class AutoRef implements SessionHost, UIHost {
   playFriendly(c: FriendlyChoice): void {
     const a = nationByCode(c.home)!,
       b = nationByCode(c.away)!;
-    this.start({ stage: null, home: a, away: b, level: LEVELS[c.level], time: c.time, title: `${t('friendly.title')}: ${a.name} v ${b.name}` });
+    void this.start({ stage: null, home: a, away: b, level: LEVELS[c.level], time: c.time, title: `${t('friendly.title')}: ${a.name} v ${b.name}` });
   }
   again(): void {
-    this.start(this.setup);
+    void this.start(this.setup);
   }
-  private start(s: Setup): void {
-    this.ui.close();
+  private async start(s: Setup): Promise<void> {
+    if (this.warming) return;
+    this.warming = true;
+    this.state = 'loading';
+    this.session = null;
+    this.ui.hideHud();
+    const text = `${s.home.name} v ${s.away.name}. ${t('loading.match')}`;
+    this.ui.loading(0.1, text);
+    await breathe();
+    await breathe();
     this.build(s, Math.floor(Math.random() * 1e9));
+    await this.warm(0.4, text);
+    this.ui.close();
     this.session = new Session(this.match, this);
     this.ui.showHud(s.home, s.away, s.level.reviews);
     this.state = 'playing';
     this.blink = 1;
     this.audio.whistle('short');
     this.audio.cheer(0.6);
+    if (document.hidden) this.pause();
   }
   resume(): void {
     this.ui.close();
@@ -294,10 +352,20 @@ export class AutoRef implements SessionHost, UIHost {
     this.ui.pause();
   }
   quit(): void {
+    if (this.warming) return;
     this.voices.pause(false);
-    this.backdrop();
-    this.state = 'menu';
-    this.ui.menu();
+    this.warming = true;
+    this.state = 'loading';
+    this.ui.hideHud();
+    this.ui.loading(0.1, t('loading.stadium'));
+    void (async () => {
+      await breathe();
+      await breathe();
+      this.backdrop();
+      await this.warm(0.4, t('loading.stadium'));
+      this.state = 'menu';
+      this.ui.menu();
+    })();
   }
   click(): void {
     this.audio.unlock();
@@ -308,11 +376,12 @@ export class AutoRef implements SessionHost, UIHost {
     this.applyVolumes();
     this.cam.reduceMotion = this.prefs.reduceMotion;
     if (!this.prefs.fps) this.ui.fps(null);
-    if (this.prefs.graphics === this.chosen) return;
+    if (this.prefs.graphics === this.chosen || this.warming) return;
     const was = this.quality;
     this.pickQuality();
     const q = this.quality;
     this.quality = was;
+    this.nextQuality = null;
     delete this.renderer.overrides.bloom;
     delete this.renderer.overrides.msaa;
     this.setQuality(q);
@@ -417,6 +486,8 @@ export class AutoRef implements SessionHost, UIHost {
   }
   private calls(): CardSpec[] {
     const first = this.session?.reviewing === 'case' ? this.session.firstCall : null;
+    if (this.session?.reviewed?.incident.kind === 'backPass')
+      return (['playOn', 'foul'] as const).map((c) => ({ id: c, action: c, label: tk(callKey('backPass', c)), given: first === c }));
     return CALLS.map((c) => ({ id: c, action: c, label: tk(`call.${c}`), colour: c === 'yellow' || c === 'red' ? c : undefined, given: first === c }));
   }
   private deal(cards: CardSpec[], picked = 0): void {
@@ -457,7 +528,12 @@ export class AutoRef implements SessionHost, UIHost {
       this.deal([
         { id: 'calm', action: 'playOn', label: t('protest.calm') },
         { id: 'warning', action: 'foul', label: t('protest.warn') },
-        { id: 'yellow', action: 'warning', label: t(p.kind === 'manager' ? 'protest.bookManager' : 'protest.book'), colour: 'yellow' },
+        {
+          id: 'yellow',
+          action: 'warning',
+          label: t(p.kind !== 'manager' ? 'protest.book' : this.match.managerCards[p.team] ? 'protest.sendManager' : 'protest.bookManager'),
+          colour: 'yellow',
+        },
         ...(s.canReview ? [monitor] : []),
       ]);
     } else if (s.mode === 'review') {
@@ -477,6 +553,12 @@ export class AutoRef implements SessionHost, UIHost {
 
   appeal(c: Case): void {
     const i = c.incident;
+    if (i.kind === 'backPass') {
+      this.crowd = Math.max(this.crowd, 0.75);
+      this.audio.ooh();
+      this.shout('backPass', i.victim, 0.1);
+      return;
+    }
     if (this.setup.level.bias) this.partisan(c);
     else if (c.flagged) {
       this.crowd = Math.max(this.crowd, 0.85);
@@ -513,6 +595,7 @@ export class AutoRef implements SessionHost, UIHost {
       if (home) this.audio.groan(1);
       else this.audio.cheer(0.9);
     }
+    if (c.incident.kind === 'backPass') this.ui.news(t('result.indirect', { team: this.team(this.match.world.players[against].team === 0 ? 1 : 0) }), 2.4);
     if (call === 'yellow' || call === 'red') {
       this.scene?.showCard(call);
       this.cardUp = 2.1;
@@ -558,7 +641,11 @@ export class AutoRef implements SessionHost, UIHost {
       kind,
       p.unseen && !p.reviewed ? t(kind === 'good' ? 'unseen.fine' : 'unseen.missed') : p.timedOut ? t('decide.timeout') : tk(`grade.${mark.grade}`),
       mark.points,
-      [t('verdict.line', { call: tk(`call.${v.call}`).toLowerCase() }), `${reasons}.`, p.reviewed ? t(p.kept ? 'review.kept' : 'review.lost') : ''],
+      [
+        t('verdict.line', { call: tk(callKey(p.case.incident.kind, v.call)).toLowerCase() }),
+        `${reasons}.`,
+        p.reviewed ? t(p.kept ? 'review.kept' : 'review.lost') : '',
+      ],
     );
     if (kind === 'good') this.audio.uiConfirm();
     if (p.reviewed) this.voices.say('booth', p.kept ? 'changed' : 'stands', { quiet: true });
@@ -577,14 +664,24 @@ export class AutoRef implements SessionHost, UIHost {
       p.ids.slice(0, 1 + Math.round(p.heat * 2)).forEach((id, i) => this.shout('argue', id, 2.9 + i * 0.9, 1.25));
     }
   }
-  protestAnswered(r: 'calm' | 'warn' | 'book' | 'ignored', fit: number, points: number): void {
+  protestAnswered(r: 'calm' | 'warn' | 'book' | 'ignored', fit: number, points: number, sentOff: boolean): void {
     const p = this.match.protest!;
     const good = r !== 'ignored' && fit === 0;
     const title = r === 'ignored' ? 'protest.ignored' : good ? 'protest.good' : fit < 0 ? 'protest.soft' : 'protest.harsh';
     if (points || r === 'ignored') this.ui.subtitle(`${t(title)}${points ? ` (${points > 0 ? '+' : ''}${points})` : ''}`, 1.8);
     if (r === 'book') {
       this.scene?.showCard('yellow');
-      this.cardUp = 1.6;
+      this.cardUp = sentOff ? 2.6 : 1.6;
+    }
+    if (sentOff) {
+      // Second yellow, then the red.
+      this.redIn = 0.9;
+      this.ui.news(t('result.managerOff', { team: this.team(p.team) }), 3);
+      this.scene?.managerLeaves(p.team);
+      this.crowd = 1;
+      this.audio.ooh();
+      this.voices.say('manager', 'rant', { delay: 1 });
+      return;
     }
     if (good) {
       if (p.kind === 'manager') this.voices.say('manager', 'calmed', { delay: 0.3, quiet: true });
@@ -615,7 +712,7 @@ export class AutoRef implements SessionHost, UIHost {
       const i = what.case.incident;
       mark = i.t;
       point = new THREE.Vector3(i.x, Math.max(0.3, i.y), i.z);
-      involved = [i.offender, i.victim];
+      involved = [i.offender, i.passer ?? i.victim];
       along = 0;
     } else {
       const l = what.line!;
@@ -624,7 +721,8 @@ export class AutoRef implements SessionHost, UIHost {
       along = Math.PI / 2;
       if (l.kind === 'offside') offsideX = l.lineX ?? null;
     }
-    const clip = this.recorder.clip(mark - 1.9, mark + 1.3);
+    // A back-pass starts with the pass.
+    const clip = this.recorder.clip(mark - (what.case?.incident.kind === 'backPass' ? 3.2 : 1.9), mark + 1.3);
     if (!clip.length) {
       this.recorder.push(this.match);
       clip.push(...this.recorder.clip(-1, Infinity).slice(-1));
@@ -655,7 +753,8 @@ export class AutoRef implements SessionHost, UIHost {
       settle: 0,
     };
     this.scene?.showCard(null);
-    this.cardUp = 0;
+    this.cardUp = this.redIn = 0;
+    this.ui.clearNews();
     this.voices.say('booth', 'start', { quiet: true });
     this.dealCards();
   }
@@ -716,7 +815,7 @@ export class AutoRef implements SessionHost, UIHost {
             { id: 'overrule', action: 'foul', label: t('call.overrule') },
           ]);
         } else {
-          this.ui.ask(t('review.ask'), first ? t('review.first', { call: tk(`call.${first}`).toLowerCase() }) : '');
+          this.ui.ask(t('review.ask'), first ? t('review.first', { call: tk(callKey(s.reviewed!.incident.kind, first)).toLowerCase() }) : '');
           this.deal(this.calls(), first ? CALLS.indexOf(first) : 0);
         }
         if (r.cams.offsideX !== null) this.scene!.setOffsideLine(r.cams.offsideX);
@@ -846,7 +945,7 @@ export class AutoRef implements SessionHost, UIHost {
       }
     }
     if (a === 'whistle' && s.mode === 'play') {
-      if (s.act(a)) this.audio.whistle('short');
+      if (s.act(a) && (s.mode as string) === 'decide') this.audio.whistle('short'); // a direct decision blows its own
       return s.mode !== 'play';
     }
     if (a === 'whistle') return false;
@@ -864,7 +963,7 @@ export class AutoRef implements SessionHost, UIHost {
 
   /** One frame. Public so tests can drive the game without a display clock. */
   frame(dt: number, raw = dt): void {
-    if (!this.scene) return;
+    if (!this.scene || this.warming) return;
     const began = performance.now();
     this.input.poll(dt);
     if (this.ui.isOpen) this.ui.scroll(this.input.stick.ry * dt);
@@ -901,22 +1000,33 @@ export class AutoRef implements SessionHost, UIHost {
     const l = LADDER[a.state.level],
       o = this.renderer.overrides;
     this.renderer.setResolutionScale(a.state.resScale * this.pixelCap);
-    if (o.bloom === l.overrides.bloom && o.msaa === l.overrides.msaa && l.quality === this.quality) return;
-    o.bloom = l.overrides.bloom;
-    o.msaa = l.overrides.msaa;
-    this.setQuality(l.quality);
+    // A different quality level means rebuilding the stadium. That would freeze play, so until the next match
+    // only the cheap savings are made: no glow, no edge smoothing.
+    const same = l.quality === this.quality;
+    this.nextQuality = same ? null : l.quality;
+    const lower = !same && a.state.level > levelIndexFor(this.quality);
+    const bloom = lower ? false : same ? l.overrides.bloom : o.bloom,
+      msaa = lower ? 0 : same ? l.overrides.msaa : o.msaa;
+    if (o.bloom === bloom && o.msaa === msaa) return;
+    o.bloom = bloom;
+    o.msaa = msaa;
+    this.renderer.applyQuality(this.quality, this.cam.camera);
     a.interrupt();
   }
 
-  /** Change quality mid-match: only what's drawn is rebuilt, the match carries on untouched. */
+  /** Change quality from the settings: only what's drawn is rebuilt, the match carries on untouched. */
   private setQuality(q: Quality): void {
     const rebuild = q !== this.quality;
     this.quality = q;
     this.renderer.applyQuality(q, this.cam.camera);
     if (!rebuild || !this.scene) return;
     const s = this.setup;
-    this.scene.dispose();
+    this.nextQuality = null;
+    this.renderer.scene.remove(this.scene.view.root);
+    this.retired?.dispose();
+    this.retired = this.scene;
     this.scene = new RefScene(this.renderer, this.match, [s.home, s.away], s.time, q, this.characters, this.surface);
+    this.drawLive(0);
   }
 
   private simulate(dt: number): void {
@@ -935,6 +1045,7 @@ export class AutoRef implements SessionHost, UIHost {
     }
     if (!s) return;
     if (this.state === 'playing') s.update(dt);
+    if (this.redIn > 0 && (this.redIn -= dt) <= 0) this.scene!.showCard('red');
     if (this.cardUp > 0 && (this.cardUp -= dt) <= 0) this.scene!.showCard(null);
     if (this.finishTimer > 0 && (this.finishTimer -= dt) <= 0 && this.report) {
       this.state = 'done';

@@ -47,7 +47,8 @@
         "EVERY TIME! EVERY SINGLE TIME!",
         "You are USELESS! USELESS!"
       ],
-      "calmed": ["FINE! FINE! But I'm WATCHING you!", "Alright! ALRIGHT! LAST time, ref!"]
+      "calmed": ["FINE! FINE! But I'm WATCHING you!", "Alright! ALRIGHT! LAST time, ref!"],
+      "backPass": ["BACK PASS, ref! BACK PASS!", "He picked it UP! He can't DO that!", "HANDS! The keeper used his HANDS!"]
     },
     "pitch": {
       "am_fenrir": 255,

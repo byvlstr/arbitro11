@@ -55,6 +55,12 @@ export function markDecision(call: Call, against: number, incident: Incident, ve
     const points = [0, -80, -100, -200, -300][level];
     return { points, grade: level === 0 ? 'debatable' : level < 3 ? 'poor' : 'shocking', speed: 0, delta: level };
   }
+  if (incident.kind === 'backPass') {
+    // Yes or no, so it says nothing about how strict you are.
+    const right = level > 0 === verdict.level > 0;
+    const speed = right ? Math.round(30 * Math.max(0, Math.min(1, quick))) : 0;
+    return { points: right ? 100 + speed : -60, grade: right ? 'perfect' : 'poor', speed, delta: 0 };
+  }
   let truth = verdict.level;
   if (incident.kind === 'dive') {
     if (against === incident.offender && level > 0)

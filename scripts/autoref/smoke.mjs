@@ -96,6 +96,27 @@ const play = (sec, cond) =>
     cond,
   );
 
+// Count shaders as they are built: none may be left for the moment play is on screen.
+await page.evaluateOnNewDocument(() => {
+  window.shaders = 0;
+  const P = WebGL2RenderingContext.prototype,
+    link = P.linkProgram;
+  P.linkProgram = function (...a) {
+    window.shaders++;
+    return link.apply(this, a);
+  };
+});
+const smooth = async (what) => {
+  const n = await page.evaluate(() => {
+    const before = window.shaders;
+    window.autoref.frame(1 / 60);
+    window.draw();
+    return window.shaders - before;
+  });
+  check(n === 0, `no shaders left to build ${what} (${n})`);
+};
+const matchReady = () => page.waitForFunction(() => window.autoref.state === 'playing', { timeout: 240000, polling: 50 });
+
 try {
   await page.goto(`http://127.0.0.1:${server.address().port}${BASE}`, { waitUntil: 'domcontentloaded' });
   check((await page.$eval('h1', (e) => e.getAttribute('aria-label'))) === 'Arbitro XI', 'the logo is in the page before the game loads');
@@ -105,7 +126,10 @@ try {
     const g = window.autoref;
     window.requestAnimationFrame = () => 0;
     const render = g.renderer.render.bind(g.renderer);
-    g.renderer.render = () => {};
+    // Loading still draws its warm-up frame; play is only drawn when asked.
+    g.renderer.render = (c) => {
+      if (g.warming) render(c);
+    };
     g.adaptive = null;
     window.draw = () => render(g.cam.camera);
     window.pad = {
@@ -123,6 +147,7 @@ try {
       g.frame(1 / 60);
     };
   });
+  await smooth('at the menu');
   await shot('1-menu');
   for (const name of ['Friendly match', 'How to referee', 'Settings', 'Credits']) {
     check(await clickText(name), `menu: ${name}`);
@@ -133,6 +158,9 @@ try {
   check(await clickText('Career'), 'menu: Career');
   await page.evaluate(() => document.querySelector('.ladder button').click());
   await page.evaluate(() => [...document.querySelectorAll('button.go')].pop().click());
+  check(await page.evaluate(() => !!document.querySelector('.loading .mark')), 'a loading screen covers the start of a match');
+  await matchReady();
+  await smooth('at kick-off');
   check(await play(40, "g.state === 'playing' && g.session.mode === 'play' && g.match.phase === 'playing' && g.match.world.time > 3"), 'the match kicks off');
   await page.keyboard.press('Space');
   await page.evaluate(() => window.autoref.frame(1 / 60));

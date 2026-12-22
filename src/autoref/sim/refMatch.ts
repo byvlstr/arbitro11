@@ -23,6 +23,7 @@ import { RefWorld } from './refWorld';
 import { Call, Incident, Verdict, judge } from './verdict';
 import type { MatchLevel } from './stages';
 import { Attack } from './attack';
+import { Counter } from './counter';
 import { profileFor } from './strength';
 
 /** An incident waiting for (or given) a referee's decision. */
@@ -81,6 +82,9 @@ export class RefMatch extends Match {
   private protests: [number, number] = [0, 0];
   private baitAt = 8;
   private stageAt = 0;
+  /** When a defender under pressure next plays it back to a keeper who panics. */
+  private backAt = 0;
+  private panic = false;
   private finale = false;
   /** Hold the current stoppage (the referee is still deciding, or being argued with). */
   hold = false;
@@ -96,6 +100,9 @@ export class RefMatch extends Match {
   private since = 6;
   private tick = 0;
   private attack!: Attack;
+  counter!: Counter;
+  /** Yellow cards shown to each manager. The second sends him off. */
+  readonly managerCards: [number, number] = [0, 0];
   private dice: Rng;
   private lastTouchAt = 0;
   private touchX = 0;
@@ -117,7 +124,11 @@ export class RefMatch extends Match {
     this.anger = [level.temper, level.temper];
     this.dice = new Rng((opts.seed ?? 1) ^ 0x5bd1e995);
     this.attack = new Attack(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x2c9277b5), power, level.attack);
+    this.counter = new Counter(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x71c3d2a9), level.cynicism ?? 0.6);
     this.refWorld.onIncident = (i) => this.reportIncident(i);
+    this.refWorld.pickUp = (kicked) => !this.busy && this.phase === 'playing' && this.dice.chance(!kicked ? 0.8 : this.panic ? 0.9 : 0.2);
+    this.refWorld.onBackPass = (g, passer, allowed) => this.reportBackPass(g, passer, allowed);
+    this.backAt = 25 + this.dice.next() * level.duration * 0.45;
     this.world.events.on('ballTouch', (e) => {
       this.lastTouchAt = this.world.time;
       this.touchX = this.world.ball.pos.x;
@@ -159,7 +170,10 @@ export class RefMatch extends Match {
 
   private reportIncident(incident: Incident): void {
     if (this.phase !== 'playing' || this.busy) return;
+    incident.counter = incident.victimHadBall && this.counter.team === this.world.players[incident.victim].team;
     const verdict = judge(incident);
+    const tactical = incident.counter && verdict.level > 0.75;
+    if (tactical) this.counter.stop();
     const c: Case = { incident, verdict, flagged: true, possession: this.world.possessionTeam ?? opp(this.world.players[incident.offender].team) };
     if (this.bait(c)) {
       this.openCase(c);
@@ -176,12 +190,75 @@ export class RefMatch extends Match {
           (incident.ballFirst ? 0.25 : 0) +
           (incident.kind === 'charge' ? 0.15 : 0) +
           verdict.level * 0.25;
-    if (this.since < 4 || drama < 0.7) {
+    if (!tactical && (this.since < 4 || drama < 0.7)) {
       this.minor = c;
       return;
     }
     c.flagged = verdict.level > 2.6 || this.dice.chance(this.level.flagged);
     this.openCase(c);
+  }
+
+  /** A keeper has picked up a team-mate's ball. Play goes on; the opponents shout, and the referee whistles or doesn't. */
+  private reportBackPass(g: Player, passer: number, allowed: 'headed' | 'deflected' | null): void {
+    this.panic = false;
+    if (this.phase !== 'playing' || this.busy) return;
+    // When it was allowed, opponents only try it on some of the time.
+    if (allowed && !this.dice.chance(0.6)) return;
+    const w = this.world,
+      b = w.ball.pos;
+    const rival = w.players
+      .filter((p) => p.team !== g.team && !p.isGK && !p.sentOff)
+      .sort((p, q) => hyp(p.pos.x - b.x, p.pos.z - b.z) - hyp(q.pos.x - b.x, q.pos.z - b.z))[0];
+    const incident: Incident = {
+      id: -2,
+      t: w.time,
+      kind: 'backPass',
+      offender: g.id,
+      victim: rival.id,
+      x: g.pos.x,
+      y: 0.9,
+      z: g.pos.z,
+      touchedBall: true,
+      ballFirst: true,
+      gapMs: 0,
+      part: 'hand',
+      tool: 'hand',
+      impact: 0,
+      behind: 0,
+      victimHadBall: false,
+      victimFell: false,
+      inBox: true,
+      promising: false,
+      clearChance: false,
+      armOut: 0,
+      kickDistance: hyp(w.players[passer].pos.x - g.pos.x, w.players[passer].pos.z - g.pos.z),
+      passer,
+      allowed,
+    };
+    this.openCase({ incident, verdict: judge(incident), possession: g.team, flagged: false });
+  }
+
+  /** A defender with someone closing in rolls it back to his keeper, who forgets himself. */
+  private stageBackPass(cmds: PlayerCommand[]): void {
+    const w = this.world,
+      c = w.controller;
+    if (w.time < this.backAt || this.since < 2.5 || !c || c.isGK || c.anim !== Anim.Locomotion || c.activeKick || w.ball.heldBy !== null) return;
+    const dir = w.attackDir(c.team);
+    const g = w.players.find((p) => p.team === c.team && p.isGK);
+    if (!g || c.pos.x * dir > -10 || !w.inPenaltyArea(g.pos.x, g.pos.z, g.team)) return;
+    const dx = g.pos.x - c.pos.x,
+      dz = g.pos.z - c.pos.z,
+      d = hyp(dx, dz);
+    if (d < 9 || d > 32) return;
+    // Only if nobody could cut it out on the way.
+    for (const p of w.players) {
+      if (p.team === c.team || p.sentOff) continue;
+      const k = clamp(((p.pos.x - c.pos.x) * dx + (p.pos.z - c.pos.z) * dz) / (d * d), 0, 1);
+      if (k > 0.08 && hyp(c.pos.x + dx * k - p.pos.x, c.pos.z + dz * k - p.pos.z) < 2.2) return;
+    }
+    cmds[c.id].kick = { kind: 'pass', power: 0.4, dir: { x: dx / d, z: dz / d }, target: { x: g.pos.x, z: g.pos.z }, receiver: g.id, error: 0.01 };
+    this.panic = true;
+    this.backAt = w.time + 80 + this.dice.next() * 90;
   }
 
   /** Will the home crowd make a meal of this slight contact on one of its own? */
@@ -307,6 +384,10 @@ export class RefMatch extends Match {
     }
     if (live) {
       const team = opp(p.team);
+      if (c.incident.kind === 'backPass') {
+        this.awardRestart(this.boxFreeKick(c.incident, team));
+        return;
+      }
       this.stats[p.team].fouls++;
       const w = this.world;
       const pen = c.incident.kind !== 'dive' && w.inPenaltyArea(c.incident.x, c.incident.z, p.team);
@@ -336,6 +417,15 @@ export class RefMatch extends Match {
     return { type: 'freeKick', team, x: clamp(i.x, -L, L), z: clamp(i.z, -W, W), takerId: -1, indirect };
   }
 
+  /** Indirect, where the keeper handled it. Inside the goal area it moves out to that area's edge (Law 13). */
+  private boxFreeKick(i: { x: number; z: number }, team: TeamId): RestartInfo {
+    const dir = this.world.attackDir(team),
+      edge = this.pitch.length / 2 - this.pitch.goalAreaDepth;
+    const r = this.freeKick(i, team, true);
+    if (Math.abs(r.z) < this.pitch.goalAreaWidth / 2 && r.x * dir > edge) r.x = edge * dir;
+    return r;
+  }
+
   private awardRestart(r: RestartInfo): void {
     this.hold = true;
     this.fromLine = true;
@@ -343,14 +433,41 @@ export class RefMatch extends Match {
     this.fromLine = false;
   }
 
+  managerOff(t: TeamId): boolean {
+    return this.managerCards[t] >= 2;
+  }
+  /** Caution a manager. True if that was his second, and he has to go. */
+  bookManager(t: TeamId): boolean {
+    if (this.managerOff(t) || ++this.managerCards[t] < 2) return false;
+    this.reds[t]++;
+    return true;
+  }
+
   protected override stopPlay(r: RestartInfo, text: string, kind: 'info' | 'big', decision?: string): void {
+    this.counter.stop();
     this.refWorld.resetContacts();
+    // A keeper holding the ball puts it down; left to himself he would clear it upfield after the whistle.
+    const b = this.world.ball;
+    if (b.heldBy !== null) {
+      const p = this.world.players[b.heldBy];
+      b.heldBy = null;
+      p.noControl = 1;
+      b.vel.set(Math.cos(p.facing) * 1.6, 0.3, Math.sin(p.facing) * 1.6);
+    }
     super.stopPlay(r, text, kind, decision);
   }
 
   protected override beginRestart(r: RestartInfo): void {
     super.beginRestart(r);
     const taker = this.world.players[r.takerId];
+    const goalLine = this.pitch.length / 2,
+      dir = this.world.attackDir(r.team);
+    if (r.type === 'freeKick' && r.x * dir > goalLine - 10) {
+      // Too close to goal for the full distance: defenders stand on the line between the posts instead (Law 13).
+      const back = this.world.players.filter((p) => p.team !== r.team && !p.sentOff && p.pos.x * dir > goalLine - 0.3);
+      back.sort((a, b) => a.pos.z - b.pos.z);
+      back.forEach((p, k) => p.place((goalLine - 0.25) * dir, ((k + 0.5) / back.length - 0.5) * (this.pitch.goalWidth - 0.6), dir > 0 ? Math.PI : 0));
+    }
     // Throwers start a couple of steps behind the line, for a run-up.
     if (r.type === 'throwIn' && taker) taker.place(r.x, Math.sign(r.z) * (this.pitch.width / 2 + 1.35), taker.facing);
   }
@@ -469,7 +586,11 @@ export class RefMatch extends Match {
     // Sliding in is the exception. Most challenges stay on their feet.
     for (const p of w.players) if (cmds[p.id].tackle === 'slide' && this.dice.chance(0.75)) cmds[p.id].tackle = 'stand';
     if (!this.busy) this.attack.update(cmds, dt);
+    if (this.busy) this.counter.stop();
+    else this.counter.update(cmds, dt);
     if (this.level.bias && !this.busy) this.stageBait();
+    if (!this.busy) this.stageBackPass(cmds);
+    if (this.counter.team !== null) return; // a break is an event of its own
     if (hunger > 0.5 && !this.busy) this.closeDown(cmds);
     this.tick -= dt;
     if (this.tick > 0 || hunger <= 0 || this.busy) return;
@@ -580,6 +701,7 @@ export class RefMatch extends Match {
 
   /** Players of a team surround the referee, or their manager lets rip. */
   startProtest(team: TeamId, heat: number, kind: Protest['kind']): Protest {
+    if (kind === 'manager' && this.managerOff(team)) kind = 'players'; // he's in the dressing room
     const e = this.eye;
     const n = kind === 'manager' ? 0 : heat > 0.7 ? 5 : heat > 0.4 ? 4 : 3;
     const ids = this.world.players

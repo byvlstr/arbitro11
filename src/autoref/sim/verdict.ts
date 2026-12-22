@@ -12,7 +12,7 @@
 import type { Part } from './body';
 
 /** What happened, measured by the physics. The assessors judge from this and nothing else. */
-export type IncidentKind = 'tackle' | 'slide' | 'push' | 'hold' | 'charge' | 'elbow' | 'handball' | 'dive' | 'phantom';
+export type IncidentKind = 'tackle' | 'slide' | 'push' | 'hold' | 'charge' | 'elbow' | 'handball' | 'dive' | 'backPass' | 'phantom';
 export interface Incident {
   id: number;
   /** Simulation time of the first contact (s). */
@@ -40,9 +40,14 @@ export interface Incident {
   /** Stopped a promising attack / an obvious goal-scoring chance. */
   promising: boolean;
   clearChance: boolean;
+  /** It broke up a counter-attack. */
+  counter?: boolean;
   /** Handball only: how far the arm was from the body (0 tucked … 1 fully out), and distance from the kick (m). */
   armOut: number;
   kickDistance: number;
+  /** Back-pass only: who played it to the keeper, and why handling it was allowed after all (null = offence). */
+  passer?: number;
+  allowed?: 'headed' | 'deflected' | null;
 }
 
 /** The referee's ladder, in order of severity. */
@@ -89,6 +94,8 @@ export function judge(i: Incident): Verdict {
   let s = 0;
   if (i.kind === 'phantom') return { level: 0, call: 'playOn', reasons: ['nothing'] };
   if (i.kind === 'dive') return { level: 0, call: 'playOn', reasons: ['noContact', 'simulation'] };
+  // Law 12: a keeper may not handle a ball a team-mate has deliberately kicked to him. Headers and deflections are fine.
+  if (i.kind === 'backPass') return i.allowed ? { level: 0, call: 'playOn', reasons: [i.allowed] } : { level: 1, call: 'foul', reasons: ['backPass'] };
   if (i.kind === 'handball') {
     if (i.armOut > 0.45) {
       s = 30 + i.armOut * 8;
@@ -146,6 +153,7 @@ export function judge(i: Incident): Verdict {
     }
     if (!i.victimHadBall) {
       s += 16;
+      if (reasons[0] === 'shoulder') reasons.pop();
       reasons.unshift('noBall');
     }
   } else if (i.kind === 'elbow') {
@@ -153,10 +161,15 @@ export function judge(i: Incident): Verdict {
     reasons.push('elbow');
   }
   if (force > 0.66 && !i.ballFirst && i.kind !== 'charge') reasons.push('force');
+  // A tactical foul: however small, pulling back a man on the break is a yellow card.
+  if (i.counter && (i.kind === 'hold' || i.kind === 'push')) s = Math.max(s, 24);
   if (s > 22 && i.clearChance) {
     const playedForBall = i.kind === 'tackle' || i.kind === 'slide';
     s = Math.max(s, i.inBox && playedForBall ? 72 : 96);
     reasons.unshift('clearChance');
+  } else if (s > 22 && i.counter && !i.ballFirst) {
+    s = Math.max(s + 6, 75);
+    reasons.unshift('counter');
   } else if (s > 24 && i.promising) {
     s = Math.max(s + 8, 64);
     reasons.push('promising');

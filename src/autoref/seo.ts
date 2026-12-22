@@ -28,6 +28,7 @@ export const SEO = {
     'Realistic body contact: every foul is judged from what was hit, how hard and from where',
     'Play on, foul, warning, yellow card or red card, against the clock',
     'VAR reviews with four camera angles and a replay you can step through',
+    'Back-passes, tactical fouls on counter-attacks, and managers who can be sent off',
     'Assistant referees who can be wrong, and players and managers who argue',
     'Friendly matches with 54 national teams and four difficulty levels',
     'Keyboard, mouse and gamepad controls',

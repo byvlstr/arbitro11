@@ -39,6 +39,8 @@ export interface MatchLevel {
    * when the home side commits one.
    */
   bias?: number;
+  /** Chance that a counter-attack is stopped by a tactical foul (0.6 if not given). */
+  cynicism?: number;
   /** Players answer back: too soft a response brings them straight back, and repeat protests need a firmer hand. */
   backchat?: boolean;
   /** The last quarter of an hour gets faster and rougher. */

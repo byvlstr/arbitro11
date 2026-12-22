@@ -302,9 +302,53 @@ export class RefWorld extends World {
     p.touchCooldown += 0.06;
   }
 
+  // ------------------------------------------------------------------ back-passes
+
+  /** Will the keeper use his hands on a team-mate's ball? `kicked` = it was deliberately kicked to him. */
+  pickUp: (kicked: boolean) => boolean = () => false;
+  onBackPass: (keeper: Player, passer: number, allowed: 'headed' | 'deflected' | null) => void = () => {};
+  private back: { kick: number; hands: boolean } | null = null;
+
+  /** The keeper a team-mate's ball has reached in his own area, if it isn't on its way into the goal. */
+  private backPassTo(): { g: Player; passer: number; allowed: 'headed' | 'deflected' | null } | null {
+    const lk = this.lastKick,
+      ball = this.ball;
+    if (!lk || ball.heldBy !== null || this.restrictTouchTo !== null || this.lastTouchTeam !== lk.team || this.lastTouchId === null) return null;
+    const g = this.players.find((p) => p.isGK && p.team === lk.team);
+    if (!g || lk.playerId === g.id || this.lastTouchId === g.id || !this.inPenaltyArea(g.pos.x, g.pos.z, g.team)) return null;
+    if (hyp(ball.pos.x - g.pos.x, ball.pos.z - g.pos.z) > 3) return null;
+    // Rolling into his own net: he saves it like any other ball.
+    const goal = (-this.attackDir(g.team) * this.pitch.length) / 2;
+    const t = (goal - ball.pos.x) / (ball.vel.x || 1e-6);
+    if (lk.receiver !== g.id && t > 0 && t < 2 && Math.abs(ball.pos.z + ball.vel.z * t) < this.pitch.goalWidth / 2 + 0.3) return null;
+    const allowed = this.lastTouchId !== lk.playerId || (lk.receiver !== g.id && lk.kind !== 'header') ? 'deflected' : lk.kind === 'header' ? 'headed' : null;
+    return { g, passer: this.lastTouchId, allowed };
+  }
+  /** Decided once for each ball played back. */
+  private usesHands(allowed: boolean): boolean {
+    const kick = this.lastKick!.time;
+    if (this.back?.kick !== kick) this.back = { kick, hands: this.pickUp(!allowed) };
+    return this.back.hands;
+  }
+  protected override keeperSaves(): void {
+    const b = this.backPassTo();
+    if (b && !this.usesHands(!!b.allowed)) return; // he'll play it with his feet
+    super.keeperSaves();
+    if (b && this.ball.heldBy === b.g.id) this.onBackPass(b.g, b.passer, b.allowed);
+  }
+
   /** Receiving. The ball is only under control once a foot is on it. */
   protected override takeControl(p: Player, cmd: PlayerCommand | undefined): boolean {
     const keeper = p.isGK && this.inPenaltyArea(p.pos.x, p.pos.z, p.team);
+    if (keeper) {
+      const b = this.backPassTo();
+      if (b?.g === p && this.usesHands(!!b.allowed)) {
+        this.lastTouchTeam = null; // lets the original code pick it up
+        const held = super.takeControl(p, cmd);
+        this.onBackPass(p, b.passer, b.allowed);
+        return held;
+      }
+    }
     if (keeper || this.restrictTouchTo !== null) return super.takeControl(p, cmd);
     if (this.touches.some((t) => t.kind === 'trap')) return false;
     this.beginTouch(p, 'trap', [footFor(p, this.ball.pos.x, this.ball.pos.z)]);
@@ -881,6 +925,15 @@ export class RefWorld extends World {
           dz = v.pos.z + v.vel.z * 0.06 - a.p.pos.z,
           d = hyp(dx, dz) || 1;
         a.p.vel.set(v.vel.x + (dx / d) * a.force, v.vel.z + (dz / d) * a.force);
+      }
+      if (a.kind === 'hold' && a.victim && !a.done && !isDown(a.p)) {
+        // Keep pace, close enough to get a hand on the shirt.
+        const v = a.victim;
+        const dx = v.pos.x - a.p.pos.x,
+          dz = v.pos.z - a.p.pos.z,
+          d = hyp(dx, dz) || 1,
+          pull = clamp((d - 0.6) * 6, -1, 3);
+        a.p.vel.set(v.vel.x + (dx / d) * pull, v.vel.z + (dz / d) * pull);
       }
       if (!a.done && a.victim && a.kind !== 'arm' && a.kind !== 'barge') this.testAct(a);
       if (a.t >= a.dur || a.p.sentOff) {

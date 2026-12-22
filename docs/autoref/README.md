@@ -21,6 +21,7 @@ Everything new is in `src/autoref/`, `tests/autoref/`, `scripts/autoref/` and `p
 | `sim/body.ts`, `sim/bodyTable.json` | Joint positions of each player, sampled from the real animated model |
 | `sim/contact.ts`, `sim/refWorld.ts` | Body-part contacts at 480 Hz: tackles, pushes, elbows, handballs, the ball against bodies |
 | `sim/touch.ts` | Feet meeting the ball: kicks, dribbling and first touches wait for the boot |
+| `sim/counter.ts` | Counter-attacks, and the tactical fouls that stop them |
 | `sim/attack.ts` | Attacking patterns on top of the original AI (tempo is set per level) |
 | `sim/strength.ts` | Team power, from FIFA men's ranking points (sources and dates in the file) |
 | `sim/verdict.ts` | The assessors' judgement of an incident, from its measured facts |
@@ -32,6 +33,10 @@ Everything new is in `src/autoref/`, `tests/autoref/`, `scripts/autoref/` and `p
 | `render/` | First-person camera, VAR angles, near grass, looser kits, managers, limb posing |
 | `game.ts`, `ui/`, `input.ts`, `audio/` | Main loop, interface, controls, voices |
 | `i18n/en.json` | Every word on screen |
+
+## Loading without stutter
+
+`RefScene.warm()` builds every shader, texture and shadow behind the loading screen. Shaders must be compiled for the kind of target they draw into, or they are built a second time on the first visible frame. The old match's graphics are kept until the new ones are ready, so shared shaders are reused. Automatic quality never rebuilds the stadium during play: it waits for the next match. `scripts/autoref/smoke.mjs` fails if anything is still compiled during play.
 
 ## Adding a career match
 
@@ -57,7 +62,7 @@ Upstream files we changed, and why (keep this list short):
 | File | Change |
 |---|---|
 | `src/sim/match.ts` | Two extension points (`createWorld`, `adjustCommands`); seven members `private` → `protected` |
-| `src/sim/world.ts` | Nine methods `private` → `protected` |
+| `src/sim/world.ts` | Ten methods `private` → `protected` |
 | `src/render/matchView.ts` | `rigs`, `officialRigs` and `ball` readable |
 | `src/brand.ts` | The game's name |
 | `index.html` | Entry point is `src/autoref/main.ts` |

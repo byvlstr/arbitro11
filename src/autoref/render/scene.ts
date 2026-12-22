@@ -59,6 +59,8 @@ interface Manager {
   home: number;
   walk: number;
   shout: number;
+  /** Sent off: walking away, then gone. */
+  off: boolean;
 }
 
 /** Everything drawn for a refereed match: Open Clutch XI's match view plus the parts a referee sees. */
@@ -141,16 +143,73 @@ export class RefScene {
     }
     r.scene.add(this.view.root);
     this.environment();
-    // Compile hidden things too, so the first card or replay doesn't stutter.
+  }
+
+  /** Run `work` with everything switched on, hidden cards and lines included. */
+  private revealed<T>(work: () => T): T {
     const hidden: THREE.Object3D[] = [];
-    r.scene.traverse((o) => {
+    const culled: THREE.Object3D[] = [];
+    this.r.scene.traverse((o) => {
       if (!o.visible) {
         hidden.push(o);
         o.visible = true;
       }
+      if (o.frustumCulled) {
+        culled.push(o);
+        o.frustumCulled = false;
+      }
     });
-    r.renderer.compile(r.scene, new THREE.PerspectiveCamera());
+    const out = work();
     for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    return out;
+  }
+
+  /**
+   * Get everything onto the graphics card before the match is shown: shaders, textures, then one full frame.
+   * Shaders depend on what they draw into. The game draws into a render target, so they are compiled for one;
+   * compiled for the screen (as three.js does by default) nearly all of them were built twice, the second time
+   * during the first visible frame.
+   */
+  async warm(camera: THREE.PerspectiveCamera, progress: (f: number) => void, breathe: () => Promise<void>): Promise<void> {
+    const gl = this.r.renderer;
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    gl.setRenderTarget(target);
+    const compiled = this.revealed(() => gl.compileAsync(this.r.scene, camera));
+    gl.setRenderTarget(null);
+    await Promise.race([compiled, new Promise((r) => setTimeout(r, 15000))]);
+    target.dispose();
+    progress(0.5);
+    await breathe();
+    const textures = new Set<THREE.Texture>();
+    const add = (x: unknown): void => {
+      if (x instanceof THREE.Texture && !x.isRenderTargetTexture && x.image) textures.add(x);
+    };
+    this.r.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
+        Object.values(mat).forEach(add);
+        const kit = mat.userData.kit as Record<string, { value: unknown }> | undefined;
+        for (const u of Object.values({ ...(mat as THREE.ShaderMaterial).uniforms, ...kit })) add(u?.value);
+      }
+    });
+    let since = performance.now(),
+      done = 0;
+    for (const x of textures) {
+      gl.initTexture(x);
+      done++;
+      if (performance.now() - since < 12) continue;
+      progress(0.5 + (0.35 * done) / textures.size);
+      await breathe();
+      since = performance.now();
+    }
+    progress(0.85);
+    await breathe();
+    // The rest (shadows, effects, geometry) only gets built by drawing it.
+    this.revealed(() => this.r.render(camera));
+    const ctx = gl.getContext();
+    ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the graphics card to finish
+    progress(1);
   }
 
   private environment(): void {
@@ -255,11 +314,15 @@ export class RefScene {
     const home = t === 0 ? -8 : 8;
     rig.root.position.set(home, 0, -(width / 2 + 2.2));
     this.view.root.add(rig.root);
-    this.managers.push({ rig, pose: blankPose(), x: home, home, walk: 0, shout: 0 });
+    this.managers.push({ rig, pose: blankPose(), x: home, home, walk: 0, shout: 0, off: false });
     this.own.push(atlas, rig);
   }
   managerHead(t: TeamId, out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.managers[t].rig.root.position).setY(1.5);
+  }
+  managerLeaves(t: TeamId): void {
+    this.managers[t].off = true;
+    this.managers[t].shout = 0;
   }
   managerShouts(t: TeamId, seconds: number): void {
     this.managers[t].shout = seconds;
@@ -335,17 +398,19 @@ export class RefScene {
 
   private updateManagers(dt: number, camera: THREE.PerspectiveCamera, live: boolean): void {
     this.managers.forEach((m, t) => {
-      m.rig.root.visible = live;
-      if (!live) return;
+      const gone = m.off && Math.abs(m.x) > 27;
+      m.rig.root.visible = live && !gone;
+      if (!live || gone) return;
       m.walk += dt;
       const b = this.view.ballPos,
         p = m.rig.root.position;
-      const want = m.shout > 0 ? m.x : m.home + Math.sin(m.walk * 0.23 + t * 2) * 2.4;
-      const vx = Math.max(-1.3, Math.min(1.3, (want - m.x) * 1.5));
+      const want = m.off ? Math.sign(m.home) * 30 : m.shout > 0 ? m.x : m.home + Math.sin(m.walk * 0.23 + t * 2) * 2.4;
+      const top = m.off ? 1.9 : 1.3;
+      const vx = Math.max(-top, Math.min(top, (want - m.x) * 1.5));
       m.x += vx * dt;
       p.x = m.x;
       const look = m.shout > 0 ? this.match.eye : b;
-      const face = Math.atan2(look.z - p.z, look.x - p.x);
+      const face = m.off ? (m.home < 0 ? Math.PI : 0) : Math.atan2(look.z - p.z, look.x - p.x);
       m.rig.root.rotation.y = Math.PI / 2 - face;
       const ps = m.pose;
       ps.speed = Math.abs(vx);

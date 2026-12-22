@@ -247,5 +247,19 @@
   "report.next": "Next match: {teams}",
   "hud.reds": "Red cards: {n}",
   "menu.gamepad": "Play with gamepad",
-  "credits.source": "Arbitro XI source code"
+  "credits.source": "Arbitro XI source code",
+  "call.indirect": "Indirect free kick",
+  "decide.backPass": "Back-pass to the keeper",
+  "result.indirect": "Indirect free kick to {team}",
+  "reason.backPass": "Kicked to him by a team-mate, then handled",
+  "reason.headed": "It was a header, so he can use his hands",
+  "reason.deflected": "Not a deliberate pass to him, so he can use his hands",
+  "how.scoring4": "A keeper may not handle a ball a team-mate kicked to him. Whistle for an indirect free kick, or let it go. If it was headed or deflected, he may pick it up.",
+  "loading.match": "The players are in the tunnel",
+  "loading.warm": "Switching on the floodlights",
+  "reason.counter": "Tactical foul: stopped a counter-attack",
+  "protest.sendManager": "Second yellow: send him off",
+  "result.managerOff": "The {team} manager is sent off",
+  "how.scoring5": "Tactical fouls: when a team breaks away and a defender pulls the runner back, it's a yellow card, however small the foul.",
+  "how.scoring6": "Managers can be booked too. A second yellow sends the manager off."
 }

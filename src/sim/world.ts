@@ -966,7 +966,7 @@ export class World {
     this.events.emit('control', { playerId: t.id, previousTeam: prevTeam });
   }
 
-  private keeperSaves(): void {
+  protected keeperSaves(): void {
     const ball = this.ball;
     if (ball.heldBy !== null) return;
     const speed = ball.speed;

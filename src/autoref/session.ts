@@ -14,7 +14,7 @@ import type { TeamId } from '../sim/config';
 import type { Action } from './input';
 import type { Case, LineCall, RefMatch } from './sim/refMatch';
 import { LINE_POINTS, Mark, Style, VAR_SAVED, markDecision, matchRating } from './sim/scoring';
-import { CALLS, Call } from './sim/verdict';
+import { CALLS, Call, IncidentKind } from './sim/verdict';
 
 export type Mode = 'play' | 'decide' | 'stand' | 'protest' | 'line' | 'review' | 'over';
 export type Response = 'calm' | 'warn' | 'book';
@@ -58,15 +58,21 @@ export interface SessionHost {
   lineResolved(l: LineCall, gave: 'truth' | 'other', confirmed: boolean, points: number): void;
   reveal(mark: Mark, p: { case: Case; call: Call; timedOut: boolean; reviewed: boolean; kept: boolean; unseen: boolean }): void;
   protestStarted(): void;
-  protestAnswered(r: Response | 'ignored', fit: number, points: number): void;
+  /** `sentOff`: that was the manager's second yellow. */
+  protestAnswered(r: Response | 'ignored', fit: number, points: number, sentOff: boolean): void;
   reviewStarted(what: { case?: Case; line?: LineCall }): void;
   finished(r: Report): void;
 }
+
+/** Language key for a call. A back-pass is never a plain foul. */
+export const callKey = (kind: IncidentKind, call: Call): string => (kind === 'backPass' && call === 'foul' ? 'call.indirect' : `call.${call}`);
 
 const SLOW = 0.11;
 const REVIEW_WINDOW = 4.5;
 /** How long the referee has to whistle for something nobody flagged (s). */
 const SPOT_WINDOW = 3.2;
+/** A little longer for a keeper's hands on a back-pass: you have to remember who played it. */
+const BACK_PASS_WINDOW = 4.5;
 
 /**
  * The referee's side of a match: which decision is being asked for, how long is left, what it scored.
@@ -127,6 +133,11 @@ export class Session {
     return this.pending?.first.call ?? null;
   }
 
+  /** The incident at the VAR screen. */
+  get reviewed(): Case | null {
+    return this.mode === 'review' ? (this.pending?.case ?? null) : null;
+  }
+
   private set(mode: Mode, limit = 0): void {
     this.mode = mode;
     this.limit = Math.max(0.01, limit);
@@ -142,7 +153,7 @@ export class Session {
     if (!c.flagged) {
       // Play goes on. Only the players' shouts give it away.
       this.spotted = c;
-      this.spotTimer = SPOT_WINDOW;
+      this.spotTimer = c.incident.kind === 'backPass' ? BACK_PASS_WINDOW : SPOT_WINDOW;
       this.host.appeal(c);
       return;
     }
@@ -192,6 +203,16 @@ export class Session {
   private whistle(): boolean {
     const c = this.spotted;
     if (!c) return !!this.match.whistle();
+    if (c.incident.kind === 'backPass') {
+      // Nothing to weigh up: the whistle is the decision. Indirect free kick.
+      this.spotted = null;
+      this.case = c;
+      this.target = c.incident.offender;
+      this.limit = BACK_PASS_WINDOW;
+      this.timer = this.spotTimer;
+      this.decide('foul');
+      return true;
+    }
     c.flagged = true;
     this.match.focus = { x: c.incident.x, z: c.incident.z };
     this.openCase(c);
@@ -219,7 +240,7 @@ export class Session {
     const accused = this.match.world.players[p.against].team;
     const team: TeamId = err >= -0.6 ? accused : accused === 0 ? 1 : 0;
     const heat = Math.max(0.08, Math.min(1, 0.22 + Math.abs(err) * 0.24 + this.match.anger[team] / 140 + this.rand() * 0.38));
-    this.match.startProtest(team, heat, this.rand() < 0.28 ? 'manager' : 'players');
+    this.match.startProtest(team, heat, this.rand() < (this.match.managerCards[team] === 1 ? 0.55 : 0.32) ? 'manager' : 'players');
     this.set('protest', 7);
     this.host.protestStarted();
   }
@@ -237,17 +258,19 @@ export class Session {
     const heat = pr.heat + (backchat ? Math.min(0.3, 0.15 * (pr.count - 1)) : 0);
     const want = heat < 0.42 ? 0 : heat < 0.72 ? 1 : 2;
     let points = 0,
-      fit = 0;
+      fit = 0,
+      sentOff = false;
     if (r === null) this.match.anger[pr.team] += 8;
     else {
       const got = r === 'calm' ? 0 : r === 'warn' ? 1 : 2;
       fit = got - want;
       points = fit === 0 ? 40 : Math.abs(fit) === 1 ? 0 : -60;
       this.match.anger[pr.team] += fit === 0 ? -14 : fit > 0 ? 9 * fit : 5;
-      if (r === 'book' && pr.ids.length) this.match.showCard(pr.ids[0], 'yellow');
+      if (r === 'book' && pr.kind === 'manager') sentOff = this.match.bookManager(pr.team);
+      else if (r === 'book' && pr.ids.length) this.match.showCard(pr.ids[0], 'yellow');
     }
     this.points += points;
-    this.host.protestAnswered(r ?? 'ignored', fit, points);
+    this.host.protestAnswered(r ?? 'ignored', fit, points, sentOff);
     this.match.endProtest();
     if (backchat && !this.cameBack && (r === null || fit < 0) && this.match.phase === 'stoppage') {
       // Too soft: they smell it, and turn round for another go.
@@ -308,8 +331,8 @@ export class Session {
     this.log.push({
       minute: Math.max(1, Math.ceil(m.minute)),
       kind: `decide.${incident.kind}`,
-      you: `call.${p.call}`,
-      them: incident.kind === 'dive' ? 'reason.noContact' : `call.${verdict.call}`,
+      you: callKey(incident.kind, p.call),
+      them: incident.kind === 'dive' ? 'reason.noContact' : callKey(incident.kind, verdict.call),
       points: mark.points,
       grade: ok ? 'good' : mark.grade === 'debatable' ? 'ok' : 'bad',
     });

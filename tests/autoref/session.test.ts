@@ -10,13 +10,15 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { RefMatch } from '../../src/autoref/sim/refMatch';
+import { type Case, RefMatch } from '../../src/autoref/sim/refMatch';
 import { CAREER, LEVELS, DifficultyName } from '../../src/autoref/sim/stages';
 import { Report, Session, SessionHost } from '../../src/autoref/session';
 import { CALLS, Call } from '../../src/autoref/sim/verdict';
 import { SIM_DT } from '../../src/sim/config';
 import { NATIONS } from '../../src/sim/nations';
 import { standardPad } from '../../src/autoref/input';
+import { Incident, judge } from '../../src/autoref/sim/verdict';
+import { markDecision, Style } from '../../src/autoref/sim/scoring';
 import { RANKING_POINTS, power } from '../../src/autoref/sim/strength';
 import type { Action } from '../../src/autoref/input';
 
@@ -50,6 +52,9 @@ function referee(seed: number, level: DifficultyName, bot: Bot, useVar = false):
     steps++;
     if (s.timeScale === 1 || steps % 5 === 0) match.step(SIM_DT, null);
     s.update(SIM_DT);
+    // Referees who know what they're doing also whistle what nobody flagged.
+    const seen = (s as unknown as { spotted: Case | null }).spotted;
+    if (s.mode === 'play' && seen && (bot === perfect || bot === strict) && seen.verdict.level >= 0.75) s.act('whistle');
     wait = s.mode === 'play' ? 0 : wait + SIM_DT;
     if (wait < 0.9) continue;
     wait = 0;
@@ -77,14 +82,14 @@ const redHappy: Bot = () => 'red';
 
 describe('whole matches', () => {
   test('better refereeing earns better ratings', () => {
-    const avg = (b: Bot): number => [1, 2, 3, 4].reduce((a, s) => a + referee(s, 'easy', b).report.rating, 0) / 4;
+    const avg = (b: Bot): number => [1, 2, 3, 4, 5, 6, 7, 8].reduce((a, s) => a + referee(s, 'easy', b).report.rating, 0) / 8;
     const [p, s, r, red] = [avg(perfect), avg(strict), avg(random), avg(redHappy)];
     expect(p).toBeGreaterThan(s);
     expect(s).toBeGreaterThan(r);
     expect(r).toBeGreaterThan(red);
     expect(p).toBeGreaterThan(8);
     expect(red).toBeLessThan(3.5);
-  }, 200000);
+  }, 400000);
   test('every match finishes at every level, with reviews and arguments', () => {
     const seen = new Set<string>();
     for (const lv of Object.keys(LEVELS) as DifficultyName[])
@@ -287,5 +292,146 @@ describe('career match 2', () => {
     expect(m.reds).toEqual([0, 2]);
     m.showCard(keeper, 'red');
     expect(m.reds).toEqual([1, 2]);
+  });
+});
+
+describe('back-passes, tactical fouls and managers', () => {
+  const nop = (): void => {};
+  const make = (seed: number, onReveal: (points: number, kind: string) => void = nop): { m: RefMatch; s: Session } => {
+    const m = new RefMatch({ seed }, LEVELS.normal, [80, 72]);
+    const s = new Session(
+      m,
+      {
+        modeChanged: nop,
+        appeal: nop,
+        decided: nop,
+        lineCalled: nop,
+        lineResolved: nop,
+        reveal: (k, p) => onReveal(k.points, p.case.incident.kind),
+        protestStarted: nop,
+        protestAnswered: nop,
+        reviewStarted: nop,
+        finished: nop,
+      },
+      () => 0.99,
+    );
+    return { m, s };
+  };
+  /** Play until a keeper handles a ball that was kicked to him. */
+  const untilBackPass = (m: RefMatch, s: Session): Incident | null => {
+    (m as unknown as { backAt: number }).backAt = 4;
+    for (let i = 0; i < 120 * 200 && m.phase !== 'fullTime'; i++) {
+      m.step(SIM_DT, null);
+      s.update(SIM_DT);
+      if (s.mode === 'line') s.act('confirm');
+      if (s.mode === 'decide') s.act('playOn');
+      const c = (s as unknown as { spotted: { incident: Incident } | null }).spotted;
+      if (c?.incident.kind === 'backPass' && !c.incident.allowed) return c.incident;
+    }
+    return null;
+  };
+  test('whistling a back-pass gives an indirect free kick in the box; letting it go costs points', () => {
+    let given = 0,
+      ignored = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      for (const blow of [true, false]) {
+        const marks: number[] = [];
+        const { m, s } = make(seed, (p, k) => void (k === 'backPass' && marks.push(p)));
+        const i = untilBackPass(m, s);
+        if (!i) continue;
+        marks.length = 0; // earlier ones may have been headers
+        expect(s.mode).toBe('play'); // nobody stops the match but the referee
+        const keeper = m.world.players[i.offender];
+        if (blow) expect(s.act('whistle')).toBe(true);
+        let kick: typeof m.restart = null;
+        for (let k = 0; k < 120 * 9 && !(marks.length && (kick || !blow)); k++) {
+          m.step(SIM_DT, null);
+          s.update(SIM_DT);
+          if (m.phase === 'restart') kick ??= m.restart;
+        }
+        if (blow) {
+          expect(marks[0]).toBeGreaterThanOrEqual(100);
+          expect(kick).toMatchObject({ type: 'freeKick', indirect: true, team: keeper.team === 0 ? 1 : 0 });
+          expect(m.world.inPenaltyArea(kick!.x, kick!.z, keeper.team)).toBe(true);
+          given++;
+        } else {
+          expect(marks[0]).toBeLessThan(0);
+          ignored++;
+        }
+      }
+    }
+    expect(given).toBeGreaterThan(2);
+    expect(ignored).toBeGreaterThan(2);
+  }, 200000);
+  const facts: Incident = {
+    id: 0,
+    t: 0,
+    kind: 'hold',
+    offender: 1,
+    victim: 12,
+    x: 0,
+    y: 1,
+    z: 0,
+    touchedBall: false,
+    ballFirst: false,
+    gapMs: 0,
+    part: 'torso',
+    tool: 'hand',
+    impact: 2,
+    behind: 0.9,
+    victimHadBall: true,
+    victimFell: false,
+    inBox: false,
+    promising: false,
+    clearChance: false,
+    armOut: 0,
+    kickDistance: 0,
+  };
+  test('a small pull is nothing much, unless it stops a counter-attack', () => {
+    expect(judge(facts).level).toBeLessThan(1.5);
+    expect(judge({ ...facts, counter: true })).toMatchObject({ call: 'yellow' });
+    expect(judge({ ...facts, counter: true }).reasons[0]).toBe('counter');
+  });
+  test('a keeper may handle a header or a deflection', () => {
+    for (const allowed of ['headed', 'deflected'] as const) {
+      const i: Incident = { ...facts, kind: 'backPass', allowed };
+      expect(judge(i).call).toBe('playOn');
+      expect(markDecision('foul', 1, i, judge(i), new Style(), 1).points).toBeLessThan(0);
+      expect(markDecision('playOn', 1, i, judge(i), new Style(), 1).points).toBeGreaterThan(0);
+    }
+  });
+  test('teams break away, and some breaks are stopped by a tactical foul', () => {
+    let breaks = 0,
+      pulls = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { m, s } = make(seed);
+      m.counter.onStart = () => void breaks++;
+      const open = m.onCase;
+      m.onCase = (c) => {
+        if (c.incident.counter && c.incident.kind === 'hold') {
+          pulls++;
+          expect(['yellow', 'red']).toContain(c.verdict.call);
+        }
+        open(c);
+      };
+      for (let i = 0; i < 120 * 400 && m.phase !== 'fullTime'; i++) {
+        m.step(SIM_DT, null);
+        s.update(SIM_DT);
+        if (s.mode === 'line') s.act('confirm');
+        if (s.mode === 'decide') s.act('playOn');
+      }
+    }
+    expect(breaks).toBeGreaterThan(8);
+    expect(pulls).toBeGreaterThan(1);
+  }, 200000);
+  test('a second yellow sends the manager off, and he does not come back', () => {
+    const { m } = make(1);
+    m.step(SIM_DT, null);
+    expect(m.bookManager(1)).toBe(false);
+    expect(m.reds).toEqual([0, 0]);
+    expect(m.bookManager(1)).toBe(true);
+    expect(m.reds).toEqual([0, 1]);
+    expect(m.bookManager(1)).toBe(false);
+    expect(m.startProtest(1, 0.5, 'manager').kind).toBe('players');
   });
 });
