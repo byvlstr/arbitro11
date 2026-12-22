@@ -264,6 +264,7 @@ export class AutoRef implements SessionHost, UIHost {
     this.cam.cut();
     const kits = resolveKits(s.home, s.away);
     const w = shirtWord(kits[0].shirt);
+    this.voices.avoid = s.level.oldLaws ? /\b(card|screen|var)\b/i : null;
     this.words = [w, shirtWord(kits[1].shirt, w)];
     this.match.onFinale = () => {
       if (this.state !== 'playing') return;
@@ -302,9 +303,11 @@ export class AutoRef implements SessionHost, UIHost {
   }
 
   playStage(s: Stage): void {
+    const home = nationByCode(s.home)!;
+    const k = home.away;
     void this.start({
       stage: s,
-      home: nationByCode(s.home)!,
+      home: s.homeKit && k ? { ...home, ...k, ...s.homeKit } : home,
       away: nationByCode(s.away)!,
       level: s.level,
       time: s.time,
@@ -455,7 +458,11 @@ export class AutoRef implements SessionHost, UIHost {
     e.on('card', (c) => {
       if (!live() || c.card !== 'red') return;
       const p = this.match.world.players[c.playerId];
-      this.ui.news(t((this.match.cards.get(p.id)?.yellow ?? 0) > 1 ? 'result.second' : 'result.sentOff', { name: p.name }));
+      this.ui.news(
+        t((this.match.cards.get(p.id)?.yellow ?? 0) > 1 ? (this.setup.level.oldLaws ? 'result.secondCaution' : 'result.second') : 'result.sentOff', {
+          name: p.name,
+        }),
+      );
       this.audio.ooh();
     });
     e.on('fullTime', () => {
@@ -488,7 +495,14 @@ export class AutoRef implements SessionHost, UIHost {
     const first = this.session?.reviewing === 'case' ? this.session.firstCall : null;
     if (this.session?.reviewed?.incident.kind === 'backPass')
       return (['playOn', 'foul'] as const).map((c) => ({ id: c, action: c, label: tk(callKey('backPass', c)), given: first === c }));
-    return CALLS.map((c) => ({ id: c, action: c, label: tk(`call.${c}`), colour: c === 'yellow' || c === 'red' ? c : undefined, given: first === c }));
+    const old = this.setup.level.oldLaws;
+    return CALLS.map((c) => ({
+      id: c,
+      action: c,
+      label: tk(callKey('phantom', c, old)),
+      colour: !old && (c === 'yellow' || c === 'red') ? c : undefined,
+      given: first === c,
+    }));
   }
   private deal(cards: CardSpec[], picked = 0): void {
     this.hand = cards;
@@ -512,12 +526,19 @@ export class AutoRef implements SessionHost, UIHost {
       { id: 'confirm', action: 'playOn', label: t('call.confirm') },
       { id: 'overrule', action: 'foul', label: t('call.overrule') },
     ];
+    const goal = (l: LineCall): CardSpec[] => {
+      const yes = this.saysGoal(l);
+      return [
+        { id: 'confirm', action: 'playOn', label: t(yes ? 'call.goal' : 'call.noGoal') },
+        { id: 'overrule', action: 'foul', label: t(yes ? 'call.noGoal' : 'call.goal') },
+      ];
+    };
     if (s.mode === 'decide' && s.case) {
       ui.ask(tk(`decide.${s.case.incident.kind}`), '', true);
       this.deal(this.calls());
     } else if (s.mode === 'line' && s.line) {
-      ui.ask(this.lineText(s.line), t('line.assistant'), true);
-      this.deal([...line(), ...(s.canReview ? [monitor] : [])]);
+      ui.ask(this.lineText(s.line), t(s.line.goal ? 'line.linesman' : 'line.assistant'), true);
+      this.deal([...(s.line.goal ? goal(s.line) : line()), ...(s.canReview ? [monitor] : [])]);
     } else if (s.mode === 'protest' && this.match.protest) {
       const p = this.match.protest;
       ui.ask(
@@ -532,7 +553,7 @@ export class AutoRef implements SessionHost, UIHost {
           id: 'yellow',
           action: 'warning',
           label: t(p.kind !== 'manager' ? 'protest.book' : this.match.managerCards[p.team] ? 'protest.sendManager' : 'protest.bookManager'),
-          colour: 'yellow',
+          colour: this.setup.level.oldLaws ? undefined : 'yellow',
         },
         ...(s.canReview ? [monitor] : []),
       ]);
@@ -545,7 +566,12 @@ export class AutoRef implements SessionHost, UIHost {
       this.deal([]);
     }
   }
+  /** Does the linesman think it was in? */
+  private saysGoal(l: LineCall): boolean {
+    return !!l.goal && (l.claim === 'truth') === l.goal.over;
+  }
   private lineText(l: LineCall): string {
+    if (l.goal) return t(this.saysGoal(l) ? 'line.goalYes' : 'line.goalNo');
     const r = l.claim === 'truth' ? l.truth : l.other;
     if (l.kind === 'offside') return t('line.offside', { team: this.team(r.team === 0 ? 1 : 0) });
     return tk(`line.${r.type}`, { team: this.team(r.team) });
@@ -597,14 +623,36 @@ export class AutoRef implements SessionHost, UIHost {
     }
     if (c.incident.kind === 'backPass') this.ui.news(t('result.indirect', { team: this.team(this.match.world.players[against].team === 0 ? 1 : 0) }), 2.4);
     if (call === 'yellow' || call === 'red') {
-      this.scene?.showCard(call);
-      this.cardUp = 2.1;
+      this.holdUp(call, 2.1);
       const second = call === 'yellow' && (this.match.cards.get(against)?.yellow ?? 0) > 0;
       if (Math.random() < 0.7 || second) this.shout('harsh', against, 0.7);
       if (call === 'red') this.audio.ooh();
     } else if (c.verdict.level > 2.4) this.shout('wantCard', c.incident.victim, 0.6);
   }
+  /** Hold up a card, if cards exist yet. */
+  private holdUp(card: 'yellow' | 'red', seconds: number): void {
+    if (this.setup.level.oldLaws) return;
+    this.scene?.showCard(card);
+    this.cardUp = seconds;
+  }
   lineCalled(l: LineCall): void {
+    if (l.goal) {
+      const yes = this.saysGoal(l);
+      this.crowd = 1;
+      this.audio.whistle('short');
+      this.audio.ooh();
+      this.audio.roar(0.6);
+      this.voices.say('assistant', yes ? 'goalYes' : 'goalNo', { cast: l.x >= 0 ? 0 : 1, delay: 0.25 });
+      // Both sides know exactly what they saw.
+      const near = (team: TeamId): number =>
+        this.match.world.players
+          .filter((p) => p.team === team && !p.isGK && !p.sentOff)
+          .sort((a, b) => Math.hypot(a.pos.x - l.x, a.pos.z - l.z) - Math.hypot(b.pos.x - l.x, b.pos.z - l.z))[0].id;
+      const team = l.goal.team;
+      this.shout('overLine', near(team), 1.9);
+      this.shout('notOver', near(team === 0 ? 1 : 0), 3.3);
+      return;
+    }
     const r = l.claim === 'truth' ? l.truth : l.other;
     const key = l.kind === 'offside' ? 'offside' : r.type === 'throwIn' ? `throw_${this.words[r.team]}` : r.type;
     this.voices.say('assistant', key, { cast: l.x >= 0 ? 0 : 1, delay: 0.12 });
@@ -619,6 +667,15 @@ export class AutoRef implements SessionHost, UIHost {
   lineResolved(l: LineCall, gave: 'truth' | 'other', confirmed: boolean, points: number): void {
     this.endReview();
     const right = gave === 'truth';
+    if (l.goal) {
+      const inches = t(l.goal.over ? 'goal.over' : 'goal.short', { n: l.goal.cm });
+      this.ui.slip(right ? 'good' : 'bad', t(right ? 'goal.right' : 'goal.wrong'), points, [inches]);
+      if (right !== l.goal.over) {
+        this.crowd = 1;
+        this.audio.groan(1);
+      }
+      return;
+    }
     const k = confirmed ? (right ? 'line.right' : 'line.wrongConfirmed') : right ? 'line.overruled' : 'line.wrongOverruled';
     const r = l.truth;
     const fact =
@@ -670,12 +727,11 @@ export class AutoRef implements SessionHost, UIHost {
     const title = r === 'ignored' ? 'protest.ignored' : good ? 'protest.good' : fit < 0 ? 'protest.soft' : 'protest.harsh';
     if (points || r === 'ignored') this.ui.subtitle(`${t(title)}${points ? ` (${points > 0 ? '+' : ''}${points})` : ''}`, 1.8);
     if (r === 'book') {
-      this.scene?.showCard('yellow');
-      this.cardUp = sentOff ? 2.6 : 1.6;
+      this.holdUp('yellow', sentOff ? 2.6 : 1.6);
     }
     if (sentOff) {
       // Second yellow, then the red.
-      this.redIn = 0.9;
+      this.redIn = this.setup.level.oldLaws ? 0 : 0.9;
       this.ui.news(t('result.managerOff', { team: this.team(p.team) }), 3);
       this.scene?.managerLeaves(p.team);
       this.crowd = 1;
@@ -1079,6 +1135,12 @@ export class AutoRef implements SessionHost, UIHost {
       L.set((o.x + v.x) / 2, 0.2, (o.z + v.z) / 2);
       height = 3.9 + Math.hypot(o.x - v.x, o.z - v.z) * 0.7;
       tight = 1.25;
+    } else if (m.ghost.spot || (s?.mode === 'line' && s.line?.goal)) {
+      // Nothing else matters now: the crossbar, the line and the ball.
+      const g = m.ghost.spot ?? s!.line!;
+      L.set(g.x, 1.05, g.z);
+      height = 3.3;
+      tight = 1.6;
     } else if (m.protest) {
       const p = m.protest;
       if (p.kind === 'manager') {
@@ -1125,7 +1187,7 @@ export class AutoRef implements SessionHost, UIHost {
     }
     if (deciding || s.mode === 'line' || s.mode === 'protest') this.ui.time(s.timer / s.limit);
     const offer = s.canReview && (s.mode === 'stand' || (s.mode === 'play' && s.reviewWindow > 0));
-    this.ui.whistleButton(s.mode === 'play' && m.phase === 'playing');
+    this.ui.whistleButton(s.mode === 'play' && m.phase === 'playing' && !m.ghost.active);
     this.ui.reviewOffer(offer ? (s.mode === 'stand' ? s.timer / s.limit : s.reviewWindow) : null);
   }
   private tagTarget(id: number): void {

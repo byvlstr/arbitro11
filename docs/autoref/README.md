@@ -27,6 +27,7 @@ Everything new is in `src/autoref/`, `tests/autoref/`, `scripts/autoref/` and `p
 | `sim/verdict.ts` | The assessors' judgement of an incident, from its measured facts |
 | `sim/scoring.ts` | Points, style and consistency, match rating |
 | `sim/refMatch.ts` | The match without its own referee: open incidents, line calls, pace, tempers, arguments |
+| `sim/ghostGoal.ts` | Shots off the crossbar that land on the goal line, for the referee to judge |
 | `sim/stages.ts` | Career stages and difficulty levels (tune the game here) |
 | `seo.ts` | Title, description, structured data, robots.txt, llms.txt and sitemap. Keep it true to the current version |
 | `session.ts` | What the referee is being asked, timers, reviews. No rendering, so tests can play it |
@@ -84,7 +85,7 @@ Worked around in `src/autoref`, worth reporting upstream:
 
 ## Adding a career match
 
-Stages live in `sim/stages.ts` (`CAREER`), with titles and briefings in `i18n/<lang>.json` under `stage.<id>`. Set `available: true` to open one. Give each match something new: `bias` (a partisan crowd), `backchat` (players answer back) and `finale` (a frantic last quarter of an hour) were added for match 2 and can be reused.
+Stages live in `sim/stages.ts` (`CAREER`), with titles and briefings in `i18n/<lang>.json` under `stage.<id>`. Set `available: true` to open one. Give each match something new: `bias` (a partisan crowd), `ghostGoals` (did it cross the line?), `oldLaws` (before cards and the back-pass rule), `backchat` (players answer back) and `finale` (a frantic last quarter of an hour) were added for match 2 and can be reused.
 
 The project's front page on GitHub is `.github/README.md`, so upstream's `README.md` stays mergeable.
 

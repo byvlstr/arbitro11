@@ -39,10 +39,14 @@ export interface MatchLevel {
    * when the home side commits one.
    */
   bias?: number;
-  /** Chance that a counter-attack is stopped by a tactical foul (0.6 if not given). */
+  /** Chance that a counter-attack is stopped by a tactical foul (0.75 if not given). */
   cynicism?: number;
   /** Players answer back: too soft a response brings them straight back, and repeat protests need a firmer hand. */
   backchat?: boolean;
+  /** Shots off the underside of the bar that land on or near the goal line, per match. */
+  ghostGoals?: number;
+  /** Laws of the game before 1970: no cards to show, and keepers may pick up back-passes. */
+  oldLaws?: boolean;
   /** The last quarter of an hour gets faster and rougher. */
   finale?: boolean;
   /** Relative frequency of each kind of incident. */
@@ -55,6 +59,8 @@ export interface Stage {
   year?: number;
   time: 'day' | 'dusk' | 'night';
   available: boolean;
+  /** The home side wears its away kit, with these changes. */
+  homeKit?: { shorts?: string; socks?: string };
   level: MatchLevel;
 }
 
@@ -134,14 +140,27 @@ const GROUP_DECIDER: MatchLevel = {
   mix: { slide: 0.8, tackle: 5, charge: 5, push: 3, hold: 2.5, elbow: 0.8, handball: 1, dive: 2 },
 };
 
+/** Match 3: did it cross the line? No cards, no VAR, and nobody to ask but the linesman. */
+const WEMBLEY: MatchLevel = {
+  ...LEVELS.normal,
+  duration: 230,
+  reviews: 0,
+  protest: 0.7,
+  temper: 35,
+  flagged: 0.62,
+  ghostGoals: 2,
+  oldLaws: true,
+  finale: true,
+};
+
 /**
- * Career mode. The first two matches are playable in this version; the rest are announced so the ladder is
+ * Career mode. The first three matches are playable in this version; the rest are announced so the ladder is
  * visible. Each match adds something the ones before didn't have, not just higher numbers.
  */
 export const CAREER: Stage[] = [
   { id: 'friendly', home: 'BRA', away: 'JPN', time: 'day', available: true, level: LEVELS.easy },
   { id: 'usa-iran', home: 'USA', away: 'IRN', time: 'night', available: true, level: GROUP_DECIDER },
-  { id: 'eng-ger-1966', home: 'ENG', away: 'GER', year: 1966, time: 'day', available: false, level: { ...LEVELS.normal, reviews: 0 } },
+  { id: 'eng-ger-1966', home: 'ENG', away: 'GER', year: 1966, time: 'day', available: true, homeKit: { shorts: '#f8fafc' }, level: WEMBLEY },
   { id: 'arg-eng-1986', home: 'ARG', away: 'ENG', year: 1986, time: 'day', available: false, level: { ...LEVELS.normal, reviews: 0 } },
   { id: 'uru-gha-2010', home: 'URU', away: 'GHA', year: 2010, time: 'night', available: false, level: LEVELS.hard },
   { id: 'por-ned-2006', home: 'POR', away: 'NED', year: 2006, time: 'dusk', available: false, level: LEVELS.hard },

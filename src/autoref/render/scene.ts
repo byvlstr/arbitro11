@@ -99,6 +99,7 @@ export class RefScene {
       const model = rig.root.children[0]?.children[0];
       if (model) match.refWorld.shape[i] = { height: model.scale.y, build: model.scale.x };
     });
+    if (match.level.oldLaws) this.view.ball.material = this.leather(this.view.ball.material);
     this.view.ball.scale.setScalar(1 / 1.2); // true size: what you see is what the physics measures
     const L = match.pitch.length,
       W = match.pitch.width;
@@ -220,7 +221,7 @@ export class RefScene {
     s.environmentIntensity = (env?.envIntensity ?? 1) * 1.15;
     s.fog = new THREE.FogExp2(tod === 'day' ? 0xb9cde6 : tod === 'dusk' ? 0x6a4a52 : 0x101a2e, tod === 'day' ? 0.0022 : tod === 'dusk' ? 0.0036 : 0.0038);
     this.r.setBloom(tod === 'day' ? 0.12 : tod === 'dusk' ? 0.3 : 0.38);
-    this.r.setGrade(tod);
+    this.r.setGrade(this.match.level.oldLaws ? 'retro' : tod);
     this.r.setExposure(tod === 'day' ? 0.85 : tod === 'dusk' ? 1.05 : 1.12);
   }
 
@@ -328,6 +329,14 @@ export class RefScene {
     this.managers[t].shout = seconds;
   }
 
+  /** The orange-brown ball of the sixties. */
+  private leather(from: THREE.Material | THREE.Material[]): THREE.Material {
+    const m = (Array.isArray(from) ? from[0] : from).clone() as THREE.MeshStandardMaterial;
+    m.color.set('#d8752c');
+    this.own.push(m);
+    return m;
+  }
+
   /** Hold up a card (or lower it with null). */
   showCard(c: 'yellow' | 'red' | null): void {
     this.card = c;
@@ -357,7 +366,7 @@ export class RefScene {
     v.officialRigs.forEach((o, i) => {
       o.root.visible = live && (i > 0 || this.card !== null);
     });
-    this.monitor.visible = live;
+    this.monitor.visible = live && !this.match.level.oldLaws; // not invented yet
     this.cardMesh.visible = live && this.card !== null;
     if (live) this.ownArm(dt, camera, yaw);
     this.updateManagers(dt, camera, live);

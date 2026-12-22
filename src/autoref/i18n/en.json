@@ -261,5 +261,20 @@
   "protest.sendManager": "Second yellow: send him off",
   "result.managerOff": "The {team} manager is sent off",
   "how.scoring5": "Tactical fouls: when a team breaks away and a defender pulls the runner back, it's a yellow card, however small the foul.",
-  "how.scoring6": "Managers can be booked too. A second yellow sends the manager off."
+  "how.scoring6": "Managers can be booked too. A second yellow sends the manager off.",
+  "brief.goalLine": "Shots will come down off the crossbar. Watch the line: the whole ball has to cross it. Your linesman says what he saw, but he can be wrong.",
+  "brief.oldLaws": "It is 1966. There are no cards yet, so you caution players or send them off. Keepers may pick up a back-pass.",
+  "call.goal": "Goal",
+  "call.noGoal": "No goal",
+  "call.old.yellow": "Caution",
+  "call.old.red": "Send off",
+  "line.linesman": "Your linesman says",
+  "line.goalYes": "It crossed the line",
+  "line.goalNo": "It did not cross the line",
+  "goal.right": "You saw it right",
+  "goal.wrong": "You got the big one wrong",
+  "goal.over": "The whole ball was over the line by {n} cm",
+  "goal.short": "The ball was {n} cm short of fully crossing the line",
+  "kind.goalLine": "Did it cross the line?",
+  "result.secondCaution": "Second caution for {name}"
 }

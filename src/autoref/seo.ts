@@ -97,7 +97,7 @@ ${SEO.features.map((f) => `- ${f}`).join('\n')}
 
 - **What do you do in the game?** You run with play automatically and watch the ball. When there is contact, time slows and you choose: play on, foul, warning, yellow or red. You also confirm or overrule your assistants, whistle for fouls nobody flagged, and calm down protests.
 - **How is it scored?** Assessors compare each decision with the actual contact in the physics simulation. Being consistent matters as much as being right.
-- **How does career mode work?** It is a ladder of seven matches, each adding something new. The first two are playable now: Brazil v Japan, and United States v Iran. The other five are announced.
+- **How does career mode work?** It is a ladder of seven matches, each adding something new. The first three are playable now: Brazil v Japan, United States v Iran, and England v Germany in 1966, with goal-line calls, no VAR and no cards. The other four are announced.
 - **How long is a match?** About four to five minutes.
 - **Is it free?** Yes. The code is open source under the Eclipse Public License 2.0.
 - **What does it run on?** A desktop or laptop browser with WebGL 2. Keyboard, mouse and Xbox- or PlayStation-style gamepads work. It is not made for phones.

@@ -24,6 +24,7 @@ import { Call, Incident, Verdict, judge } from './verdict';
 import type { MatchLevel } from './stages';
 import { Attack } from './attack';
 import { Counter } from './counter';
+import { GhostGoal, GoalLineFacts } from './ghostGoal';
 import { profileFor } from './strength';
 
 /** An incident waiting for (or given) a referee's decision. */
@@ -37,7 +38,7 @@ export interface Case {
   /** Next to nothing happened, but a partisan crowd is roaring for it anyway. */
   bait?: boolean;
 }
-export type LineKind = 'throwIn' | 'cornerOrGoalKick' | 'offside';
+export type LineKind = 'throwIn' | 'cornerOrGoalKick' | 'offside' | 'goalLine';
 /** A ball-out or offside decision, with what the assistant is signalling. */
 export interface LineCall {
   kind: LineKind;
@@ -51,6 +52,8 @@ export interface LineCall {
   z: number;
   /** Offside only: x of the offside line at the pass. */
   lineX?: number;
+  /** Goal line only: what was measured. */
+  goal?: GoalLineFacts;
 }
 export interface Protest {
   kind: 'players' | 'manager';
@@ -101,6 +104,7 @@ export class RefMatch extends Match {
   private tick = 0;
   private attack!: Attack;
   counter!: Counter;
+  ghost!: GhostGoal;
   /** Yellow cards shown to each manager. The second sends him off. */
   readonly managerCards: [number, number] = [0, 0];
   private dice: Rng;
@@ -124,9 +128,11 @@ export class RefMatch extends Match {
     this.anger = [level.temper, level.temper];
     this.dice = new Rng((opts.seed ?? 1) ^ 0x5bd1e995);
     this.attack = new Attack(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x2c9277b5), power, level.attack);
-    this.counter = new Counter(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x71c3d2a9), level.cynicism ?? 0.6);
+    this.counter = new Counter(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x71c3d2a9), level.cynicism ?? 0.75);
+    this.ghost = new GhostGoal(this.refWorld, new Rng((opts.seed ?? 1) ^ 0x3a7d11c5), level.ghostGoals ?? 0, level.duration);
+    this.ghost.onLanded = (f) => this.goalLine(f);
     this.refWorld.onIncident = (i) => this.reportIncident(i);
-    this.refWorld.pickUp = (kicked) => !this.busy && this.phase === 'playing' && this.dice.chance(!kicked ? 0.8 : this.panic ? 0.9 : 0.2);
+    this.refWorld.pickUp = (kicked) => !this.busy && this.phase === 'playing' && this.dice.chance(level.oldLaws ? 0.9 : !kicked ? 0.8 : this.panic ? 0.9 : 0.2);
     this.refWorld.onBackPass = (g, passer, allowed) => this.reportBackPass(g, passer, allowed);
     this.backAt = 25 + this.dice.next() * level.duration * 0.45;
     this.world.events.on('ballTouch', (e) => {
@@ -169,8 +175,10 @@ export class RefMatch extends Match {
   // ------------------------------------------------------------------ incidents
 
   private reportIncident(incident: Incident): void {
-    if (this.phase !== 'playing' || this.busy) return;
-    incident.counter = incident.victimHadBall && this.counter.team === this.world.players[incident.victim].team;
+    if (this.phase !== 'playing' || this.busy || this.ghost.active) return;
+    // The ball may be a stride ahead of the runner at that moment; it's still his.
+    incident.counter = this.counter.breaking && this.counter.runner === incident.victim;
+    if (incident.counter) incident.victimHadBall = true;
     const verdict = judge(incident);
     const tactical = incident.counter && verdict.level > 0.75;
     if (tactical) this.counter.stop();
@@ -201,7 +209,7 @@ export class RefMatch extends Match {
   /** A keeper has picked up a team-mate's ball. Play goes on; the opponents shout, and the referee whistles or doesn't. */
   private reportBackPass(g: Player, passer: number, allowed: 'headed' | 'deflected' | null): void {
     this.panic = false;
-    if (this.phase !== 'playing' || this.busy) return;
+    if (this.phase !== 'playing' || this.busy || this.level.oldLaws) return;
     // When it was allowed, opponents only try it on some of the time.
     if (allowed && !this.dice.chance(0.6)) return;
     const w = this.world,
@@ -321,7 +329,7 @@ export class RefMatch extends Match {
    * otherwise for whatever they think they saw between the two players nearest the ball.
    */
   whistle(): Case | null {
-    if (this.busy || this.phase !== 'playing') return null;
+    if (this.busy || this.phase !== 'playing' || this.ghost.active) return null;
     const w = this.world,
       b = w.ball.pos;
     let c = this.minor;
@@ -439,12 +447,12 @@ export class RefMatch extends Match {
   /** Caution a manager. True if that was his second, and he has to go. */
   bookManager(t: TeamId): boolean {
     if (this.managerOff(t) || ++this.managerCards[t] < 2) return false;
-    this.reds[t]++;
-    return true;
+    return true; // the scoreboard counts players only
   }
 
   protected override stopPlay(r: RestartInfo, text: string, kind: 'info' | 'big', decision?: string): void {
     this.counter.stop();
+    this.ghost.cancel();
     this.refWorld.resetContacts();
     // A keeper holding the ball puts it down; left to himself he would clear it upfield after the whistle.
     const b = this.world.ball;
@@ -475,6 +483,7 @@ export class RefMatch extends Match {
   // ------------------------------------------------------------------ line calls
 
   protected override ballOut(side: boolean): void {
+    if (this.ghost.active) return;
     const ball = this.world.ball;
     super.ballOut(side);
     if (this.fromLine || !this.pendingRestart) return;
@@ -518,9 +527,39 @@ export class RefMatch extends Match {
     this.onLine(l);
   }
 
+  /** The ball has come down off the bar. The referee stops play and has to say whether it was in. */
+  private goalLine(f: GoalLineFacts): void {
+    if (this.phase !== 'playing') return;
+    const defending = opp(f.team);
+    const kick: RestartInfo = {
+      type: 'goalKick',
+      team: defending,
+      x: Math.sign(f.x) * (this.pitch.length / 2 - this.pitch.goalAreaDepth),
+      z: Math.sign(f.z || 1) * this.pitch.goalAreaWidth * 0.25,
+      takerId: -1,
+    };
+    this.awardRestart(kick);
+    // The linesman was far away, and it was very close.
+    const wrong = this.dice.chance(f.cm < 6 ? 0.42 : 0.28);
+    this.officials.clearSignals();
+    this.onLine({ kind: 'goalLine', truth: kick, other: kick, claim: wrong ? 'other' : 'truth', t: this.world.time - 0.5, x: f.x, z: f.z, goal: f });
+  }
+  protected override onGoal(team: TeamId): void {
+    if (!this.ghost.active) super.onGoal(team);
+  }
+
   /** Award one side of a line call. */
   applyLine(l: LineCall, give: 'truth' | 'other'): void {
     if (this.phase !== 'stoppage') return;
+    if (l.goal) {
+      if ((give === 'truth') !== l.goal.over) return; // no goal: the goal kick stands
+      this.pendingRestart = null;
+      this.hold = false;
+      this.world.lastTouchId = l.goal.shooter;
+      this.world.lastTouchTeam = l.goal.team;
+      super.onGoal(l.goal.team);
+      return;
+    }
     this.pendingRestart = give === 'truth' ? l.truth : l.other;
     this.officials.clearSignals();
   }
@@ -589,7 +628,8 @@ export class RefMatch extends Match {
     if (this.busy) this.counter.stop();
     else this.counter.update(cmds, dt);
     if (this.level.bias && !this.busy) this.stageBait();
-    if (!this.busy) this.stageBackPass(cmds);
+    if (!this.busy && !this.level.oldLaws) this.stageBackPass(cmds);
+    if (!this.busy) this.ghost.update(cmds, dt, this.clock, this.eye);
     if (this.counter.team !== null) return; // a break is an event of its own
     if (hunger > 0.5 && !this.busy) this.closeDown(cmds);
     this.tick -= dt;
@@ -792,9 +832,21 @@ export class RefMatch extends Match {
     let tx: number,
       tz: number,
       top = 6.8;
-    if (this.protest) {
+    if (this.ghost.spot) {
+      // Get level with the line, wide enough to see along it.
+      const g = this.ghost.spot;
+      tx = g.x - Math.sign(g.x) * 2;
+      tz = g.z + (e.z > g.z ? 1 : -1) * 12;
+      top = 10;
+      dt = Math.min(dt / this.ghost.slow, dt * 3); // he keeps running while time slows
+    } else if (this.protest) {
       tx = e.x;
       tz = e.z;
+    } else if (this.ghost.brewing) {
+      // A good referee sees the shot coming and is already on his way to the goal line.
+      tx = Math.sign(b.x) * (L2 - 1);
+      tz = (Math.abs(e.z) > 3 ? Math.sign(e.z) : b.z > 0 ? -1 : 1) * 12.5;
+      top = 9;
     } else if (this.focus) {
       const f = this.focus;
       const d = hyp(e.x - f.x, e.z - f.z) || 1;

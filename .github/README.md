@@ -27,7 +27,7 @@ You don't play for a team. You run with play, watch the ball and decide, with 22
 - **Know the finer laws.** Back-passes to the keeper, tactical fouls on the counter-attack, managers who talk themselves into a second yellow.
 - **Go to VAR.** Four angles, a limited number of reviews, and the chance to change your mind.
 - **Survive the protests.** Calm them down, warn them or book the ringleader.
-- **Build a career.** Seven matches, each with something new. The first two are playable now.
+- **Build a career.** Seven matches, each with something new. The first three are playable now, including a 1966 England v Germany where you decide whether the ball crossed the line.
 - **Play friendlies.** 54 national teams and four difficulty levels.
 
 | Check VAR | Face the players |

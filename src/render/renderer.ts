@@ -34,9 +34,10 @@ const GRADE_GLSL = /* glsl */ `
 export const BLOOM_THRESHOLD = 1.6;
 const BLOOM_RADIUS = 0.35;
 
-export type GradeName = 'day' | 'dusk' | 'night';
+export type GradeName = 'day' | 'dusk' | 'night' | 'retro';
 const GRADES: Record<GradeName, { tint: [number, number, number]; sat: number; contrast: number; vignette: number }> = {
   day: { tint: [1.0, 1.0, 0.985], sat: 1.05, contrast: 0.1, vignette: 0.18 },
+  retro: { tint: [1.06, 1.0, 0.88], sat: 0.62, contrast: 0.16, vignette: 0.42 },
   dusk: { tint: [1.03, 0.99, 0.95], sat: 1.08, contrast: 0.12, vignette: 0.28 },
   night: { tint: [0.98, 1.0, 1.03], sat: 1.04, contrast: 0.14, vignette: 0.3 },
 };

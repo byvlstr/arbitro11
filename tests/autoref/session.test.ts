@@ -400,17 +400,24 @@ describe('back-passes, tactical fouls and managers', () => {
       expect(markDecision('playOn', 1, i, judge(i), new Style(), 1).points).toBeGreaterThan(0);
     }
   });
-  test('teams break away, and some breaks are stopped by a tactical foul', () => {
+  test('forwards break away against two defenders at most, and pulling them back is never a shocking miss', () => {
     let breaks = 0,
-      pulls = 0;
-    for (let seed = 1; seed <= 6; seed++) {
+      stopped = 0;
+    for (let seed = 1; seed <= 8; seed++) {
       const { m, s } = make(seed);
       m.counter.onStart = () => void breaks++;
       const open = m.onCase;
       m.onCase = (c) => {
-        if (c.incident.counter && c.incident.kind === 'hold') {
-          pulls++;
+        if (c.incident.counter) {
+          stopped++;
+          const runner = m.world.players[c.incident.victim];
+          const dir = m.world.attackDir(runner.team);
+          const ahead = m.world.players.filter((p) => p.team !== runner.team && !p.isGK && !p.sentOff && (p.pos.x - runner.pos.x) * dir > 1.5);
+          expect(ahead.length).toBeLessThanOrEqual(2);
           expect(['yellow', 'red']).toContain(c.verdict.call);
+          for (const call of CALLS)
+            for (const against of [c.incident.offender, c.incident.victim])
+              expect(markDecision(call, against, c.incident, c.verdict, new Style(), 0.5).grade).not.toBe('shocking');
         }
         open(c);
       };
@@ -421,16 +428,16 @@ describe('back-passes, tactical fouls and managers', () => {
         if (s.mode === 'decide') s.act('playOn');
       }
     }
-    expect(breaks).toBeGreaterThan(8);
-    expect(pulls).toBeGreaterThan(1);
-  }, 200000);
+    expect(breaks).toBeGreaterThan(5);
+    expect(stopped).toBeGreaterThan(0);
+  }, 300000);
   test('a second yellow sends the manager off, and he does not come back', () => {
     const { m } = make(1);
     m.step(SIM_DT, null);
     expect(m.bookManager(1)).toBe(false);
     expect(m.reds).toEqual([0, 0]);
     expect(m.bookManager(1)).toBe(true);
-    expect(m.reds).toEqual([0, 1]);
+    expect(m.reds).toEqual([0, 0]); // the scoreboard's red cards are for players
     expect(m.bookManager(1)).toBe(false);
     expect(m.startProtest(1, 0.5, 'manager').kind).toBe('players');
   });

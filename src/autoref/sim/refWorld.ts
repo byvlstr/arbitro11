@@ -537,6 +537,7 @@ export class RefWorld extends World {
     for (let i = this.challenges.length - 1; i >= 0; i--) {
       if (this.advance(this.challenges[i])) {
         const c = this.challenges[i];
+        if (!c) break; // the whistle went in the middle of it
         this.clearTarget(c.tackler, c.target);
         this.challenges.splice(i, 1);
       }
@@ -858,7 +859,7 @@ export class RefWorld extends World {
     const moving = p.vel.x * dir > 1.5;
     let ahead = 0;
     for (const o of this.players) if (o.team !== p.team && !o.isGK && !o.sentOff && (o.pos.x - p.pos.x) * dir > 0.4 && Math.abs(o.pos.z) < 24) ahead++;
-    return { promising: moving && dist < 48 && ahead <= 3, clear: moving && dist < 28 && ahead === 0 && Math.abs(p.pos.z) < 15 };
+    return { promising: moving && dist < 48 && ahead <= 2, clear: moving && dist < 28 && ahead === 0 && Math.abs(p.pos.z) < 15 };
   }
 
   // ------------------------------------------------------------------ arms: pushes, pulls, elbows, handballs

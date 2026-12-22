@@ -67,6 +67,7 @@ export function markDecision(call: Call, against: number, incident: Incident, ve
       truth = 3; // booking the diver is the ideal call
     else if (level > 0) level += 1; // punishing an innocent defender is worse than it looks
   } else if (level > 0 && against !== incident.offender) {
+    if (incident.counter) return { points: -100, grade: 'poor', speed: 0, delta: 0 };
     return { points: -250, grade: 'shocking', speed: 0, delta: 0 };
   }
   // Within half a step is the same call; your own established leaning is forgiven up to 0.6 of a step.
@@ -92,6 +93,11 @@ export function markDecision(call: Call, against: number, incident: Incident, ve
     points = -300;
     grade = 'shocking';
   }
+  // Few people expect a card for a small pull, so misjudging a tactical foul is a mistake, never a scandal.
+  if (incident.counter && grade === 'shocking') {
+    points = -100;
+    grade = 'poor';
+  }
   if (crossed && points > 0 && Math.abs(delta) > 0.6) {
     points = 20;
     grade = 'debatable';
@@ -101,6 +107,8 @@ export function markDecision(call: Call, against: number, incident: Incident, ve
 }
 
 export const LINE_POINTS = { confirmRight: 20, overruleRight: 80, confirmWrong: -40, overruleWrong: -60 } as const;
+/** Goal or no goal: the biggest call there is. */
+export const GOAL_POINTS = { confirmRight: 100, overruleRight: 160, confirmWrong: -120, overruleWrong: -160 } as const;
 export const VAR_SAVED = 40;
 
 /** Final match rating out of 10, like a referee assessor's report. All inputs but points are 0–100. */

@@ -70,14 +70,17 @@ export class Voices {
   }
 
   /** Say a line. `cast` keeps one speaker sounding like themselves; `pan` is −1 left … 1 right. */
+  /** Lines with these words are not said (nobody asks for a card before cards existed). */
+  avoid: RegExp | null = null;
   say(role: Role, line: string, opts: { cast?: number; pan?: number; gain?: number; delay?: number; quiet?: boolean } = {}): string {
     const id = `${role}.${line}`;
     const clips = this.index[id];
     if (!clips?.length) return '';
-    let pool = clips;
+    let pool = this.avoid ? clips.filter((c) => !this.avoid!.test(c.text)) : clips;
+    if (!pool.length) return '';
     if (opts.cast !== undefined && role === 'assistant') {
-      const names = [...new Set(clips.map((c) => c.voice))];
-      pool = clips.filter((c) => c.voice === names[opts.cast! % names.length]);
+      const names = [...new Set(pool.map((c) => c.voice))];
+      pool = pool.filter((c) => c.voice === names[opts.cast! % names.length]);
     }
     let i = Math.floor(Math.random() * pool.length);
     if (pool.length > 1 && pool[i].at === this.last.get(id)) i = (i + 1) % pool.length;

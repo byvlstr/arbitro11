@@ -30,7 +30,7 @@ describe('search and AI metadata', () => {
     expect(SEO.features.join()).toContain(`${NATIONS.length} national teams`);
     expect(Object.keys(LEVELS).length).toBe(4);
     expect(CAREER.length).toBe(7);
-    expect(CAREER.filter((s) => s.available).map((s) => s.id)).toEqual(['friendly', 'usa-iran']); // or update llmsTxt
-    expect(llmsTxt('')).toContain('first two are playable');
+    expect(CAREER.filter((s) => s.available).map((s) => s.id)).toEqual(['friendly', 'usa-iran', 'eng-ger-1966']); // or update llmsTxt
+    expect(llmsTxt('')).toContain('first three are playable');
   });
 });

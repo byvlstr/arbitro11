@@ -13,7 +13,7 @@ import { hyp } from '../core/math';
 import type { TeamId } from '../sim/config';
 import type { Action } from './input';
 import type { Case, LineCall, RefMatch } from './sim/refMatch';
-import { LINE_POINTS, Mark, Style, VAR_SAVED, markDecision, matchRating } from './sim/scoring';
+import { GOAL_POINTS, LINE_POINTS, Mark, Style, VAR_SAVED, markDecision, matchRating } from './sim/scoring';
 import { CALLS, Call, IncidentKind } from './sim/verdict';
 
 export type Mode = 'play' | 'decide' | 'stand' | 'protest' | 'line' | 'review' | 'over';
@@ -64,8 +64,11 @@ export interface SessionHost {
   finished(r: Report): void;
 }
 
+/** Seconds to decide whether the ball crossed the line. */
+const GOAL_LINE_TIME = 8;
 /** Language key for a call. A back-pass is never a plain foul. */
-export const callKey = (kind: IncidentKind, call: Call): string => (kind === 'backPass' && call === 'foul' ? 'call.indirect' : `call.${call}`);
+export const callKey = (kind: IncidentKind, call: Call, oldLaws = false): string =>
+  kind === 'backPass' && call === 'foul' ? 'call.indirect' : oldLaws && (call === 'yellow' || call === 'red') ? `call.old.${call}` : `call.${call}`;
 
 const SLOW = 0.11;
 const REVIEW_WINDOW = 4.5;
@@ -117,7 +120,7 @@ export class Session {
 
   /** How fast the match runs right now: slow motion while deciding, frozen at the monitor. */
   get timeScale(): number {
-    return this.mode === 'review' ? 0 : this.mode === 'decide' ? SLOW : 1;
+    return this.mode === 'review' ? 0 : this.mode === 'decide' ? SLOW : this.mode === 'play' ? this.match.ghost.slow : 1;
   }
   get canReview(): boolean {
     if (this.reviews <= 0) return false;
@@ -299,7 +302,7 @@ export class Session {
       if (verdict.level < 0.75) mark.points = Math.min(mark.points, 40);
       else {
         mark.points = Math.min(mark.points, -Math.round(30 * verdict.level));
-        mark.grade = verdict.level > 2.5 ? 'shocking' : 'poor';
+        mark.grade = verdict.level > 2.5 && !incident.counter ? 'shocking' : 'poor';
       }
     }
     let kept = false;
@@ -331,8 +334,8 @@ export class Session {
     this.log.push({
       minute: Math.max(1, Math.ceil(m.minute)),
       kind: `decide.${incident.kind}`,
-      you: callKey(incident.kind, p.call),
-      them: incident.kind === 'dive' ? 'reason.noContact' : callKey(incident.kind, verdict.call),
+      you: callKey(incident.kind, p.call, m.level.oldLaws),
+      them: incident.kind === 'dive' ? 'reason.noContact' : callKey(incident.kind, verdict.call, m.level.oldLaws),
       points: mark.points,
       grade: ok ? 'good' : mark.grade === 'debatable' ? 'ok' : 'bad',
     });
@@ -357,37 +360,31 @@ export class Session {
     this.match.hold = true;
     this.line = l;
     this.answeredLine = null;
-    this.set('line', this.match.level.line);
+    this.set('line', l.goal ? GOAL_LINE_TIME : this.match.level.line);
     this.host.lineCalled(l);
   }
   private callLine(confirm: boolean, reviewed = false, timedOut = false): void {
     const l = this.line!;
     const gave = confirm ? l.claim : l.claim === 'truth' ? 'other' : 'truth';
     const right = gave === 'truth';
-    let points: number = confirm
-      ? right
-        ? timedOut
-          ? 5
-          : LINE_POINTS.confirmRight
-        : LINE_POINTS.confirmWrong
-      : right
-        ? LINE_POINTS.overruleRight
-        : LINE_POINTS.overruleWrong;
+    const worth = l.goal ? GOAL_POINTS : LINE_POINTS;
+    let points: number = confirm ? (right ? (timedOut ? 5 : worth.confirmRight) : worth.confirmWrong) : right ? worth.overruleRight : worth.overruleWrong;
     if (reviewed) {
       if (right && !confirm) points += VAR_SAVED / 2;
       else this.reviews--;
     }
     this.points += points;
     // Nodding through a correct flag is routine; it counts for less than judging a tackle.
-    const weight = right && confirm ? 0.35 : 1;
+    const weight = right && confirm && !l.goal ? 0.35 : 1;
     this.judged += weight;
     if (right) this.good += weight;
+    else if (l.goal) this.match.anger[l.goal.over ? l.goal.team : l.goal.team === 0 ? 1 : 0] += 30;
     else this.match.anger[l.truth.team] += 9;
     this.log.push({
       minute: Math.max(1, Math.ceil(this.match.minute)),
       kind: `kind.${l.kind}`,
-      you: right ? 'report.correct' : 'report.wrong',
-      them: '',
+      you: l.goal ? ((gave === 'truth') === l.goal.over ? 'call.goal' : 'call.noGoal') : right ? 'report.correct' : 'report.wrong',
+      them: l.goal ? (l.goal.over ? 'call.goal' : 'call.noGoal') : '',
       points,
       grade: right ? 'good' : 'bad',
     });

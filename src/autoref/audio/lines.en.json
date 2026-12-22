@@ -17,7 +17,9 @@
       "corner": ["Corner! Corner kick!", "Corner!"],
       "goalKick": ["Goal kick!", "Goal kick, goal kick!"],
       "offside": ["Offside! Offside!", "Flag's up, offside!"],
-      "goal": ["Good goal! Good goal!"]
+      "goal": ["Good goal! Good goal!"],
+      "goalYes": ["Goal! It crossed the line!"],
+      "goalNo": ["No goal! It didn't cross the line!"]
     }
   },
   "player": {
@@ -48,7 +50,9 @@
         "You are USELESS! USELESS!"
       ],
       "calmed": ["FINE! FINE! But I'm WATCHING you!", "Alright! ALRIGHT! LAST time, ref!"],
-      "backPass": ["BACK PASS, ref! BACK PASS!", "He picked it UP! He can't DO that!", "HANDS! The keeper used his HANDS!"]
+      "backPass": ["BACK PASS, ref! BACK PASS!", "He picked it UP! He can't DO that!", "HANDS! The keeper used his HANDS!"],
+      "overLine": ["It was IN! It was OVER the LINE!", "GOAL! That's a GOAL, ref! GOAL!"],
+      "notOver": ["NEVER! That was NEVER in!", "NO GOAL! It was on the LINE!"]
     },
     "pitch": {
       "am_fenrir": 255,
