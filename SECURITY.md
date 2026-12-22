@@ -2,15 +2,15 @@
 
 ## Supported versions
 
-Open Clutch XI is a static web game. Fixes are made on the `main` branch and shipped in the next release (a PATCH version for security fixes). Older releases aren't patched separately: sites hosting the game should move to the release that contains the fix. The maintainer's own site, https://fc.chrisguindon.com, runs a chosen release.
+Arbitro XI is a static web game. Fixes are made on the `main` branch, which is what the project's own website runs. Older copies aren't patched separately: sites hosting the game should update.
 
 ## Reporting a vulnerability
 
 **Please don't report security problems in public issues, discussions or pull requests** when doing so would reveal how to exploit them.
 
-Report them privately, in either of these ways:
-1. **GitHub private vulnerability reporting.** Open the repository's **Security** tab and choose **Report a vulnerability**. This creates a private advisory that only the maintainers can see.
-2. **Email:** Christopher Guindon, **info@chrisguindon.com**. Put "Open Clutch XI security" in the subject.
+Report them privately with **GitHub private vulnerability reporting**: open the repository's [Security tab](https://github.com/byvlstr/arbitro11/security) and choose **Report a vulnerability**. This creates a private advisory that only the maintainer can see. If the button isn't there, open an issue that says only that you'd like to report a security problem, without details.
+
+Arbitro XI is built on [Open Clutch XI](https://github.com/chrisguindon/open-clutch-xi). If the problem is in that project too, please tell its maintainer as well, through its own security policy.
 
 Please include:
 - what the problem is and where it is (a file or URL)

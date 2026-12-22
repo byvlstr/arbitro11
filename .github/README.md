@@ -24,6 +24,7 @@ You don't play for a team. You run with play, watch the ball and decide, with 22
 
 - **Decide in seconds.** Play on, foul, warning, yellow or red. Every contact is simulated, so there is a right answer.
 - **Spot what nobody flags.** Whistle for yourself, but whistling for nothing costs you.
+- **Know the finer laws.** Back-passes to the keeper, tactical fouls on the counter-attack, managers who talk themselves into a second yellow.
 - **Go to VAR.** Four angles, a limited number of reviews, and the chance to change your mind.
 - **Survive the protests.** Calm them down, warn them or book the ringleader.
 - **Build a career.** Seven matches, each with something new. The first two are playable now.

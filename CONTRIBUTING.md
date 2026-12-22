@@ -17,7 +17,7 @@ Please read the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems 
 - **Report bugs** and **accessibility barriers**. Each has its own issue form.
 - **Improve docs and learning material.** If something confused you, it will confuse others too. Use the *Documentation or learning* form.
 - **Answer questions** in Discussions, or **share what you built** in *Show and Tell*: a fork, a new skill move, an experiment.
-- **Write code:** start with an issue labelled [`good first issue`](https://github.com/chrisguindon/open-clutch-xi/labels/good%20first%20issue).
+- **Write code:** start with an issue labelled [`good first issue`](https://github.com/byvlstr/arbitro11/labels/good%20first%20issue).
 
 **Issues vs Discussions.**
 - *Issues* track actionable work: a bug to fix, an agreed improvement, a doc to write.
