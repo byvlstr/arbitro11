@@ -153,9 +153,9 @@ export class MatchView {
   readonly celebration = new Celebration();
   readonly turf = new TurfParticles();
   readonly trail = new BallTrail();
-  private rigs: PlayerVisual[] = [];
+  readonly rigs: PlayerVisual[] = [];
   private atlases: THREE.Texture[] = [];
-  private ball: THREE.Mesh;
+  readonly ball: THREE.Mesh;
   private sky: THREE.Object3D;
   /** PMREM environment + physically based sky (null when built without a renderer, e.g. in tests). */
   readonly env: EnvironmentSetup | null = null;
@@ -191,7 +191,7 @@ export class MatchView {
   private names: string[];
 
   // Match officials (referee, and assistants under Standard rules).
-  private officialRigs: Footballer[] = [];
+  readonly officialRigs: Footballer[] = [];
   private officialPoses: PoseInput[] = [];
   private officialAtlas: THREE.Texture | null = null;
   private readonly matchRef: Match;

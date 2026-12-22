@@ -91,3 +91,10 @@ Build-time only: @gltf-transform/* (MIT), meshoptimizer (MIT), sharp (Apache-2.0
 - ball texture
 - confetti and fireworks
 - UI and icons
+
+## Arbitro XI additions
+
+| Shipped file | Source | Author | Licence | Notes |
+|---|---|---|---|---|
+| `public/autoref/fonts/barlow-condensed-latin-500-normal.woff2`, `public/autoref/fonts/barlow-condensed-latin-700-normal.woff2` | **Barlow Condensed**, https://github.com/jpt/barlow | Jeremy Tribby | SIL Open Font License 1.1 (`public/autoref/fonts/OFL-barlow-condensed.txt`) | Headings, logo and interface. Latin subset. |
+| `public/autoref/voice/en/voices.mp3`, `public/autoref/voice/en/index.json` | Generated with **Kokoro-82M**, https://huggingface.co/hexgrad/Kokoro-82M, by `scripts/autoref/build-voices.py` | Lines written for Arbitro XI | Model: Apache-2.0 (not distributed) | Synthetic voices, not recordings of real people. Players' and managers' lines are processed to sound shouted. |

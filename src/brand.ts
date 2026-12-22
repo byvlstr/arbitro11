@@ -23,21 +23,21 @@
  */
 export const BRAND = {
   /** The canonical display name. */
-  name: 'Open Clutch XI',
+  name: 'Arbitro XI',
   /**
    * The logo's two lines, for layouts that need a shorter arrangement: the name is split, never changed.
    * The second line is the emphasised "XI" (football's starting eleven).
    */
-  logoLines: ['Open Clutch', 'XI'] as const,
+  logoLines: ['Arbitro', 'XI'] as const,
   /** Short line under the logo. */
-  tagline: 'Free 3D football in your browser',
+  tagline: 'You have the whistle',
   /** One-sentence description for metadata and link previews. */
-  description: 'A free, open-source 3D football game for the browser. Pick a national team and play — no download, no account.',
+  description: 'A realistic 3D football referee game with career mode, free in your browser.',
   maintainer: 'Christopher Guindon',
   maintainerUrl: 'https://www.chrisguindon.com/about/',
   contact: 'info@chrisguindon.com',
   /** Prefix for files the game lets players download (exports, diagnostics). Lowercase, no spaces. */
-  filePrefix: 'open-clutch-xi',
+  filePrefix: 'arbitro-xi',
   /**
    * Name of the game's fictional international tournament. Never the name of a real competition.
    * See docs/gameplay/tournament.md.

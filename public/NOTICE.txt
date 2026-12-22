@@ -14,6 +14,15 @@ Open Clutch XI is an independent, personal open-source project by Christopher Gu
 
 Open Clutch XI is **not** an Eclipse Foundation project. It is not affiliated with, endorsed by or governed by the Eclipse Foundation, and has had no Eclipse Foundation review or IP approval. It uses the Eclipse Public License 2.0 and voluntarily follows some practices from the Eclipse Project Handbook (see `docs/governance/OPEN_SOURCE_PRACTICES.md`).
 
+## Arbitro XI
+
+Arbitro XI, by Valentin Lungenstrass, is a **modified version** of Open Clutch XI (https://github.com/chrisguindon/open-clutch-xi, version 0.1.1, commit 9760ac9). It is not affiliated with or endorsed by the Open Clutch XI project. The modifications are described in `docs/autoref/README.md` and are made available, in source form, under the same Eclipse Public License 2.0. If you distribute Arbitro XI, tell recipients where to get the source code (EPL-2.0, section 3).
+
+| Added component | Licence | Used for |
+|---|---|---|
+| Kokoro-82M voice model (hexgrad), run through kokoro-onnx | Apache-2.0 / MIT | Generated the spoken lines in `public/autoref/voice/` (the model itself is not distributed) |
+| Barlow Condensed typeface (Jeremy Tribby) | SIL Open Font License 1.1 (`public/autoref/fonts/OFL-barlow-condensed.txt`) | Headings and interface |
+
 ## Copyright
 
 All content is the property of the respective authors or their employers. For information on authorship, see the version-control history.

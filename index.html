@@ -15,10 +15,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="author" content="%BRAND_MAINTAINER%" />
-    <meta name="theme-color" content="#05091a" />
+    <meta name="author" content="Valentin Lungenstrass" />
+    <meta name="theme-color" content="#0d2c19" />
     <meta name="color-scheme" content="dark" />
+    <style>
+      html {
+        background: #0d2c19;
+      }
+    </style>
+    <link rel="preload" href="./autoref/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate" type="text/plain" href="./llms.txt" title="Summary for AI assistants" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <!-- Site metadata (title, description, link previews). Filled at build time from src/brand.ts and the
          optional SITE_URL variable; a host may replace the whole block in the built page (src/siteMeta.ts). -->
@@ -28,9 +35,26 @@
   <body>
     <div id="app">
       <div id="stage"></div>
-      <div id="ui"></div>
+      <div id="ui">
+        <!-- The loading screen, taken over by src/autoref/ui/ui.ts. Same logo and position as the menu. -->
+        <div class="screen loading">
+          <div>
+            <h1 class="mark" aria-label="Arbitro XI">Arbitro<i>XI</i></h1>
+            <p class="tag-line">You have the whistle. Everyone has an opinion.</p>
+            <div class="wait">
+              <div class="bar"><b></b></div>
+              <p style="margin-top: 0.8em"></p>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
-    <noscript>%BRAND_NAME% is a free 3D football game for the browser. It needs JavaScript and WebGL2 to run.</noscript>
-    <script type="module" src="/src/main.ts"></script>
+    <noscript>
+      <p>
+        %BRAND_NAME% is a realistic 3D football referee game with career mode, free in your browser. You see the match through the referee's eyes, judge tackles
+        and handballs, show yellow and red cards, check VAR and keep angry players under control. It needs JavaScript and WebGL 2 to run.
+      </p>
+    </noscript>
+    <script type="module" src="/src/autoref/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,92 @@
+{
+  "assistant": {
+    "voices": ["bm_lewis", "bf_emma"],
+    "speed": 1.12,
+    "lines": {
+      "throw_red": ["Throw-in, red!"],
+      "throw_blue": ["Throw-in, blue!"],
+      "throw_white": ["Throw-in, white!"],
+      "throw_yellow": ["Throw-in, yellow!"],
+      "throw_green": ["Throw-in, green!"],
+      "throw_black": ["Throw-in, black!"],
+      "throw_orange": ["Throw-in, orange!"],
+      "throw_sky": ["Throw-in, sky blue!"],
+      "throw_navy": ["Throw-in, navy!"],
+      "throw_maroon": ["Throw-in, maroon!"],
+      "throw_purple": ["Throw-in, purple!"],
+      "corner": ["Corner! Corner kick!", "Corner!"],
+      "goalKick": ["Goal kick!", "Goal kick, goal kick!"],
+      "offside": ["Offside! Offside!", "Flag's up, offside!"],
+      "goal": ["Good goal! Good goal!"]
+    }
+  },
+  "player": {
+    "voices": ["am_fenrir", "am_puck", "bm_daniel", "am_adam", "am_eric", "bm_george"],
+    "speed": 1.14,
+    "shout": true,
+    "lines": {
+      "wantFoul": ["REF! REF! That's a FOUL!", "HEY! HEY! He nearly broke my LEG!", "Open your EYES, ref! FOUL!", "Are you BLIND?! BLOW the WHISTLE!"],
+      "wantCard": ["BOOK HIM! BOOK HIM! NOW!", "That's a CARD! Show him the CARD!", "He's trying to HURT people! Get him OFF!"],
+      "ballOnly": ["I got the BALL! The BALL, ref! The BALL!", "Are you JOKING?! I never TOUCHED him!", "GET UP! GET UP! He's FAKING it!"],
+      "handball": ["HANDBALL! HANDBALL! Come ON!", "His HAND! That's his HAND, ref!"],
+      "noHand": ["That's my CHEST! My CHEST! Are you BLIND?!", "NO! NO WAY! That never touched my HAND!"],
+      "dive": ["CHEAT! He's a CHEAT!", "NOBODY touched him! GET UP, you CHEAT!"],
+      "harsh": [
+        "WHAT?! A card for THAT?! Are you INSANE?!",
+        "NO! NO! NO! You are RUINING this game!",
+        "You're a JOKE, ref! A complete JOKE!",
+        "LOOK at me! LOOK at me when I'm TALKING to you!",
+        "That is PATHETIC! Absolutely PATHETIC!"
+      ],
+      "argue": [
+        "You've been against us ALL NIGHT! ALL NIGHT!",
+        "What is WRONG with you?! What is WRONG with you?!",
+        "Who's PAYING you?! WHO?! TELL ME!",
+        "Go and look at the SCREEN! GO!",
+        "SHAME on you! SHAME on you!",
+        "EVERY TIME! EVERY SINGLE TIME!",
+        "You are USELESS! USELESS!"
+      ],
+      "calmed": ["FINE! FINE! But I'm WATCHING you!", "Alright! ALRIGHT! LAST time, ref!"]
+    },
+    "pitch": {
+      "am_fenrir": 255,
+      "am_puck": 285,
+      "bm_daniel": 245,
+      "am_adam": 240,
+      "am_eric": 275,
+      "bm_george": 235
+    }
+  },
+  "manager": {
+    "voices": ["am_onyx", "bm_george", "am_adam"],
+    "speed": 1.08,
+    "shout": true,
+    "lines": {
+      "rant": [
+        "Are you out of your MIND?! What was THAT?!",
+        "You're a DISGRACE! An absolute DISGRACE!",
+        "Do your JOB! DO YOUR JOB!",
+        "You've LOST it! You have completely LOST it!",
+        "You will NEVER referee again! You hear me?! NEVER!",
+        "You're a CLOWN! A CLOWN!",
+        "GET OVER HERE! Get over here and EXPLAIN that!"
+      ],
+      "calmed": ["Get it RIGHT next time! GET IT RIGHT!", "This isn't OVER, ref! This is NOT over!"]
+    },
+    "pitch": {
+      "am_onyx": 215,
+      "bm_george": 225,
+      "am_adam": 230
+    }
+  },
+  "booth": {
+    "voices": ["af_bella"],
+    "speed": 1.05,
+    "lines": {
+      "start": ["Review in progress. Take your time."],
+      "stands": ["Decision stands."],
+      "changed": ["Decision changed."]
+    }
+  }
+}

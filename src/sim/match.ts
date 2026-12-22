@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: EPL-2.0
  */
 
-import { AI_PROFILES, BALL, Difficulty, FORMATIONS, GameMode, MatchFormat, PITCHES, PLAYERS_PER_TEAM, Role, TeamId } from './config';
+import { AI_PROFILES, BALL, Difficulty, FORMATIONS, GameMode, MatchFormat, PITCHES, PLAYERS_PER_TEAM, PitchConfig, Role, TeamId } from './config';
 import { World, WorldEvents } from './world';
 import { Anim, KickRequest, Player, PlayerCommand, emptyCommand } from './player';
 import { TeamBrain } from './ai/teamBrain';
@@ -233,7 +233,7 @@ export class Match {
   private penTell = 0;
 
   private commands: PlayerCommand[] = [];
-  private pendingRestart: RestartInfo | null = null;
+  protected pendingRestart: RestartInfo | null = null;
   private pendingPassTeam: TeamId | null = null;
   private pendingPasser: number | null = null;
   private lastSwitchTime = 0;
@@ -254,7 +254,7 @@ export class Match {
     const o = this.options;
     if (!o.rules) o.rules = rulesForFormat(o.format);
     const pitchFormat: MatchFormat = o.mode === 'penalties' ? '11v11' : o.format;
-    this.world = new World(PITCHES[pitchFormat], new Rng(o.seed));
+    this.world = this.createWorld(PITCHES[pitchFormat], new Rng(o.seed));
     this.rules = RULES[o.rules];
     this.officials = new Officials(this.world.pitch.length, this.world.pitch.width, this.rules.assistants && o.mode === 'match');
     // Both teams use the same formation. (Previously, the home side — the player's — had 2-1-1 against
@@ -272,6 +272,14 @@ export class Match {
     else if (o.mode === 'practice') this.setupPractice();
     else this.setupKickoff(0);
   }
+
+  /** Extension point: a subclass may supply its own World (Arbitro XI's body-part contacts). */
+  protected createWorld(pitch: PitchConfig, rng: Rng): World {
+    return new World(pitch, rng);
+  }
+
+  /** Extension point: adjust the AI's commands for this step before the world runs them. */
+  protected adjustCommands(_commands: PlayerCommand[], _dt: number): void {}
 
   get pitch() {
     return this.world.pitch;
@@ -481,7 +489,7 @@ export class Match {
   }
 
   /** Show a card (Law 12.3 / 12.4). A second caution is a sending-off. */
-  private applySanction(playerId: number, sanction: Sanction): void {
+  protected applySanction(playerId: number, sanction: Sanction): void {
     if (sanction === 'none') return;
     const p = this.world.players[playerId];
     if (p.sentOff) return;
@@ -555,7 +563,7 @@ export class Match {
     }
   }
 
-  private offsideOffence(p: Player): void {
+  protected offsideOffence(p: Player): void {
     const def: TeamId = p.team === 0 ? 1 : 0;
     this.events.emit('offside', { playerId: p.id, team: p.team });
     this.officials.flag('offside', p.pos.x, p.pos.x, p.pos.z, 2.2);
@@ -788,6 +796,7 @@ export class Match {
       }
     }
 
+    this.adjustCommands(this.commands, dt);
     w.step(dt, this.commands);
     this.applyLaws(dt);
     if (this.options.mode === 'match') this.updateOfficials(dt);
@@ -1236,7 +1245,7 @@ export class Match {
     }
   }
 
-  private ballOut(side: boolean): void {
+  protected ballOut(side: boolean): void {
     const w = this.world;
     const ball = w.ball;
     const L2 = this.pitch.length / 2,
@@ -1288,7 +1297,7 @@ export class Match {
     }
   }
 
-  private stopPlay(r: RestartInfo, text: string, kind: 'info' | 'big', decision?: string): void {
+  protected stopPlay(r: RestartInfo, text: string, kind: 'info' | 'big', decision?: string): void {
     const w = this.world;
     this.pendingRestart = r;
     w.restrictTouchTo = -1;
@@ -1326,7 +1335,7 @@ export class Match {
     }
   }
 
-  private beginRestart(r: RestartInfo): void {
+  protected beginRestart(r: RestartInfo): void {
     const w = this.world;
     const ball = w.ball;
     this.pendingRestart = null;
@@ -1383,7 +1392,7 @@ export class Match {
     if (cut) this.events.emit('cut', {});
   }
 
-  private onGoal(team: TeamId): void {
+  protected onGoal(team: TeamId): void {
     const w = this.world;
     this.score[team]++;
     this.stats[team].goals++;

@@ -266,7 +266,7 @@ export class World {
    */
   secondTouchBan: number | null = null;
 
-  private canTouch(p: Player): boolean {
+  protected canTouch(p: Player): boolean {
     if (p.sentOff) return false;
     if (this.secondTouchBan === p.id && !p.humanControlled) return false;
     return this.restrictTouchTo === null || this.restrictTouchTo === p.id;
@@ -496,7 +496,7 @@ export class World {
     return false;
   }
 
-  private markTouch(p: Player): void {
+  protected markTouch(p: Player): void {
     this.lastTouchId = p.id;
     this.lastTouchTeam = p.team;
     this.events.emit('ballTouch', { playerId: p.id });
@@ -545,7 +545,7 @@ export class World {
     return this.nearestTmp;
   }
 
-  private updateControl(dt: number, commands: PlayerCommand[]): void {
+  protected updateControl(dt: number, commands: PlayerCommand[]): void {
     const ball = this.ball;
     if (ball.heldBy !== null) {
       this.controllerId = ball.heldBy;
@@ -645,7 +645,7 @@ export class World {
    * first touch whose quality depends on the incoming speed, height and pressure.
    * Returns true if the ball was caught in the hands.
    */
-  private takeControl(best: Player, cmd: PlayerCommand | undefined): boolean {
+  protected takeControl(best: Player, cmd: PlayerCommand | undefined): boolean {
     const ball = this.ball;
     const prevTeam = this.possessionTeam;
     if (best.isGK && this.inPenaltyArea(best.pos.x, best.pos.z, best.team) && this.lastTouchTeam !== best.team && this.restrictTouchTo === null) {
@@ -700,7 +700,7 @@ export class World {
    * that's coming forward when the ball needs redirecting, the player is catching up with it,
    * or the player wants to stop/shield. Sprinting takes longer, riskier touches.
    */
-  private dribble(p: Player, cmd: PlayerCommand, dt: number): void {
+  protected dribble(p: Player, cmd: PlayerCommand, dt: number): void {
     const ball = this.ball;
     if (p.anim === Anim.Skill) return; // the skill already set the ball moving
     if (p.activeKick) {
@@ -853,7 +853,7 @@ export class World {
   // Tackles, saves, collisions
   // ---------------------------------------------------------------------------
 
-  private resolveTackles(): void {
+  protected resolveTackles(): void {
     const ball = this.ball;
     for (const t of this.players) {
       if (t.tackleHit) continue;
@@ -956,7 +956,7 @@ export class World {
     }
   }
 
-  private takeControlAfterTackle(t: Player): void {
+  protected takeControlAfterTackle(t: Player): void {
     const prevTeam = this.possessionTeam;
     this.controllerId = t.id;
     this.possessionTeam = t.team;
@@ -1030,7 +1030,7 @@ export class World {
     }
   }
 
-  private ballBodyCollisions(): void {
+  protected ballBodyCollisions(): void {
     const ball = this.ball;
     if (ball.heldBy !== null) return;
     const lk = this.lastKick;
@@ -1069,7 +1069,7 @@ export class World {
     }
   }
 
-  private resolvePlayerCollisions(): void {
+  protected resolvePlayerCollisions(): void {
     const ps = this.players;
     const minD = PLAYER.radius * 2;
     for (let i = 0; i < ps.length; i++) {

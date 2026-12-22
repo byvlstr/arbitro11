@@ -1,5 +1,8 @@
 # Open Clutch XI
 
+> **Arbitro XI** is a fork of Open Clutch XI where you play the referee. Start with [docs/autoref/README.md](docs/autoref/README.md). What follows is the original project's README.
+
+
 **A free, open-source 3D football game for the browser, built with TypeScript, Three.js and a lot of AI assistance. Play it, read it, find what's wrong with it, and help make it better.**
 
 ![The Open Clutch XI main menu, with the stadium and players behind it](public/social-card.jpg)
