@@ -8,6 +8,7 @@ A game where you are the referee. It is a fork of [Open Clutch XI](https://githu
 npm ci
 npm run dev                     # http://localhost:5173
 npx vitest run tests/autoref    # the game's own tests (about 2 minutes: they play whole matches)
+npx vite build && node scripts/autoref/smoke.mjs   # play it in a real browser
 npm run build                   # static site in dist/, host it anywhere
 ```
 
@@ -81,3 +82,9 @@ Worked around in `src/autoref`, worth reporting upstream:
 Stages live in `sim/stages.ts` (`CAREER`), with titles and briefings in `i18n/<lang>.json` under `stage.<id>`. Set `available: true` to open one. Give each match something new: `bias` (a partisan crowd), `backchat` (players answer back) and `finale` (a frantic last quarter of an hour) were added for match 2 and can be reused.
 
 The project's front page on GitHub is `.github/README.md`, so upstream's `README.md` stays mergeable.
+
+## Publishing on GitHub Pages
+
+`.github/workflows/pages.yml` builds the site, plays a match in a browser and puts it online each time `main` changes. Switch it on once in Settings → Pages → Source: **GitHub Actions**, then run "Publish website" from the Actions tab. After setting a custom domain on the same Settings page, run it again so links, previews and the sitemap use the new address.
+
+Upstream's Welcome workflow and its browser checks in CI were removed: they serve the original project and its menus.

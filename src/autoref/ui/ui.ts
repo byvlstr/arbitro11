@@ -453,7 +453,8 @@ export class RefUI {
           null,
           h('h2', null, t('credits.title')),
           h('p', { style: 'margin:.6em 0' }, t('credits.engine')),
-          h('p', null, link('https://github.com/chrisguindon/open-clutch-xi', t('credits.engineLink'))),
+          h('p', null, link('https://github.com/byvlstr/arbitro11', t('credits.source'))),
+          h('p', { style: 'margin-top:.3em' }, link('https://github.com/chrisguindon/open-clutch-xi', t('credits.engineLink'))),
           h('p', { style: 'margin:.9em 0 .3em' }, t('credits.changes')),
           h('p', null, t('credits.licence'), ' ', link(`${base}NOTICE.txt`, t('credits.notice'))),
           h(

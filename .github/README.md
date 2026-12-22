@@ -12,6 +12,10 @@
   <img src="https://img.shields.io/badge/gamepad-supported-ffd21a" alt="Gamepad supported">
 </p>
 
+<p align="center">
+  <b><a href="https://byvlstr.github.io/arbitro11/">Play now</a></b>
+</p>
+
 ![A player lies on the pitch after a tackle while the referee chooses between play on, foul, warning, yellow and red](../docs/images/decision.jpg)
 
 You don't play for a team. You run with play, watch the ball and decide, with 22 players and two managers ready to tell you that you're wrong.

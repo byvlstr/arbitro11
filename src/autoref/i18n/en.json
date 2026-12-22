@@ -89,7 +89,7 @@
   "settings.on": "On",
   "settings.off": "Off",
   "credits.title": "Credits",
-  "credits.engine": "Arbitro XI is built on Open Clutch XI, the open-source football game by Christopher Guindon. The stadium, the players, the ball physics and the football AI all come from his work.",
+  "credits.engine": "Arbitro XI is made by Valentin Lungenstrass. It is built on Open Clutch XI, the open-source football game by Christopher Guindon: the stadium, the players, the ball physics and the football AI all come from his work.",
   "credits.engineLink": "Open Clutch XI on GitHub",
   "credits.changes": "Arbitro XI is a modified version. It isn't affiliated with or endorsed by the Open Clutch XI project.",
   "credits.licence": "Both are free software under the Eclipse Public License 2.0.",
@@ -246,5 +246,6 @@
   "news.finale": "15 minutes left. Everyone goes for it.",
   "report.next": "Next match: {teams}",
   "hud.reds": "Red cards: {n}",
-  "menu.gamepad": "Play with gamepad"
+  "menu.gamepad": "Play with gamepad",
+  "credits.source": "Arbitro XI source code"
 }

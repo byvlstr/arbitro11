@@ -21,6 +21,7 @@ export const SEO = {
     'A realistic 3D football referee game with career mode, free in your browser. Judge tackles and handballs, show cards, check VAR and keep angry players under control.',
   imageAlt: 'The Arbitro XI logo over a football match in a 3D stadium',
   author: 'Valentin Lungenstrass',
+  source: 'https://github.com/byvlstr/arbitro11',
   features: [
     'First-person view: you see the match through the referee’s eyes',
     'Career mode with a rating and points for every match',
@@ -55,6 +56,7 @@ export function seoTags(siteUrl: string): string {
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR' },
     featureList: SEO.features,
+    sameAs: SEO.source,
     license: 'https://www.eclipse.org/legal/epl-2.0/',
     isBasedOn: {
       '@type': 'SoftwareSourceCode',
@@ -105,6 +107,7 @@ ${SEO.features.map((f) => `- ${f}`).join('\n')}
 
 ## Links
 
+- [Source code](${SEO.source})
 - [Licences and credits](${siteUrl}NOTICE.txt)
 - [Open Clutch XI, the game it is built on](https://github.com/chrisguindon/open-clutch-xi)
 `;

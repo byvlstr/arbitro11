@@ -82,7 +82,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
       # GitHub's Ubuntu runners include Google Chrome; scripts/lib/chrome.mjs finds it (CHROME_PATH overrides).
-      - name: Smoke test (menus, match, modes, settings)
-        run: npm run test:browser
-      - name: Laws of the Game flow (restarts, celebration, kick-off)
-        run: npm run check:rules
+      # Upstream's own browser checks drive the original game's menus, which this page no longer opens.
+      - name: Production build
+        run: npx vite build
+      - name: Arbitro XI smoke test (menus, a whole match, VAR, report)
+        run: node scripts/autoref/smoke.mjs

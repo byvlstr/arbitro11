@@ -16,7 +16,7 @@ Open Clutch XI is **not** an Eclipse Foundation project. It is not affiliated wi
 
 ## Arbitro XI
 
-Arbitro XI, by Valentin Lungenstrass, is a **modified version** of Open Clutch XI (https://github.com/chrisguindon/open-clutch-xi, version 0.1.1, commit 9760ac9). It is not affiliated with or endorsed by the Open Clutch XI project. The modifications are described in `docs/autoref/README.md` and are made available, in source form, under the same Eclipse Public License 2.0. If you distribute Arbitro XI, tell recipients where to get the source code (EPL-2.0, section 3).
+Arbitro XI, by Valentin Lungenstrass, is a **modified version** of Open Clutch XI (https://github.com/chrisguindon/open-clutch-xi, version 0.1.1, commit 9760ac9). It is not affiliated with or endorsed by the Open Clutch XI project. The modifications are described in `docs/autoref/README.md` and are made available, in source form, under the same Eclipse Public License 2.0. Source code: https://github.com/byvlstr/arbitro11. If you distribute Arbitro XI, tell recipients where to get the source code (EPL-2.0, section 3).
 
 | Added component | Licence | Used for |
 |---|---|---|
